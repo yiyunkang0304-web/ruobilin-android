@@ -1,0 +1,19 @@
+# 构建产物
+build/
+.gradle/
+app/build/
+dist/
+local.properties
+
+# CI 生成物（图标由 tools/gen_icons.py 从 design/icon-v6-512.png.b64 还原后生成）
+design/icon-v6-512.png
+app/src/main/res/mipmap-mdpi/
+app/src/main/res/mipmap-hdpi/
+app/src/main/res/mipmap-xhdpi/
+app/src/main/res/mipmap-xxhdpi/
+app/src/main/res/mipmap-xxxhdpi/
+
+# IDE
+.idea/
+*.iml
+.DS_Store

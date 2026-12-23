@@ -1,0 +1,422 @@
+package com.ruobilin.remote
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * 若比邻·远程控制 —— 单 Activity 全屏 WebView 套壳。
+ *
+ * 启动流程：探测 已保存地址 -> 局域网 192.168.1.3:8000 -> Tailscale 100.106.93.122:8000
+ * 通则加载网页；全不通则显示原生错误页，可手填地址保存到 SharedPreferences。
+ */
+class MainActivity : Activity() {
+
+    companion object {
+        private const val PREFS_NAME = "ruobilin_prefs"
+        private const val KEY_URL = "saved_url"
+        private const val DEFAULT_LAN = "http://192.168.1.3:8000"
+        private const val DEFAULT_TAILSCALE = "http://100.106.93.122:8000"
+        private const val PROBE_TIMEOUT_MS = 1500
+    }
+
+    private val bgColor = Color.parseColor("#f2f2f7")
+    private val accentColor = Color.parseColor("#007aff")
+    private val textColor = Color.parseColor("#1c1c1e")
+    private val subColor = Color.parseColor("#8e8e93")
+    private val hintColor = Color.parseColor("#aeaeb2")
+
+    private lateinit var webView: WebView
+    private lateinit var loadingView: View
+    private lateinit var errorView: View
+    private lateinit var errorDetail: TextView
+    private lateinit var errorInput: EditText
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var probeSeq = 0
+    private var pageError = false
+
+    @Volatile
+    private var destroyed = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setupWindow()
+        buildUi()
+        startAutoDetect()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setupWindow() {
+        window.statusBarColor = bgColor
+        window.navigationBarColor = bgColor
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+    }
+
+    private fun dp(v: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private fun roundedBg(color: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(radiusDp).toFloat()
+        setColor(color)
+    }
+
+    private fun lp(w: Int, h: Int, top: Int = 0): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildUi() {
+        val root = FrameLayout(this).apply { setBackgroundColor(bgColor) }
+
+        // ---------- WebView ----------
+        webView = WebView(this).apply {
+            setBackgroundColor(bgColor)
+            visibility = View.INVISIBLE
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            settings.loadWithOverviewMode = true
+            settings.useWideViewPort = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+        }
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(webView, true)
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url.toString()
+                // 站内 http/https 一律留在 WebView 里；其它协议交给系统前先拦截掉
+                return !(url.startsWith("http://") || url.startsWith("https://"))
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                CookieManager.getInstance().flush()
+                if (!pageError) showWeb()
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) {
+                    pageError = true
+                    CookieManager.getInstance().flush()
+                    showError(request.url.toString())
+                }
+            }
+        }
+        root.addView(
+            webView,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+
+        // ---------- 加载中 ----------
+        val loading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        loading.addView(ProgressBar(this), LinearLayout.LayoutParams(dp(36), dp(36)))
+        loading.addView(
+            TextView(this).apply {
+                text = getString(R.string.loading)
+                setTextColor(textColor)
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+            },
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 16)
+        )
+        loading.addView(
+            TextView(this).apply {
+                text = getString(R.string.loading_sub)
+                setTextColor(subColor)
+                textSize = 13f
+                gravity = Gravity.CENTER
+            },
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 8)
+        )
+        loadingView = loading
+        root.addView(
+            loadingView,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+
+        // ---------- 错误页 ----------
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(28), dp(56), dp(28), dp(28))
+        }
+        box.addView(
+            ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) },
+            LinearLayout.LayoutParams(dp(76), dp(76))
+        )
+        box.addView(
+            TextView(this).apply {
+                text = getString(R.string.error_title)
+                setTextColor(textColor)
+                textSize = 22f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+            },
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 18)
+        )
+        errorDetail = TextView(this).apply {
+            setTextColor(subColor)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.3f)
+        }
+        box.addView(
+            errorDetail,
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 8)
+        )
+        errorInput = EditText(this).apply {
+            hint = getString(R.string.error_addr_hint)
+            setHintTextColor(hintColor)
+            setTextColor(textColor)
+            textSize = 15f
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_GO
+            background = roundedBg(Color.WHITE, 14)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_GO) {
+                    connectFromInput()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        box.addView(
+            errorInput,
+            lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 20)
+        )
+        box.addView(
+            TextView(this).apply {
+                text = getString(R.string.error_tip)
+                setTextColor(subColor)
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setLineSpacing(0f, 1.3f)
+            },
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 14)
+        )
+        box.addView(
+            TextView(this).apply {
+                text = getString(R.string.btn_connect)
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                background = roundedBg(accentColor, 14)
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { connectFromInput() }
+            },
+            lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10)
+        )
+        box.addView(
+            TextView(this).apply {
+                text = getString(R.string.btn_auto)
+                setTextColor(accentColor)
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { startAutoDetect() }
+            },
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 4)
+        )
+
+        errorView = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(bgColor)
+            visibility = View.GONE
+            addView(
+                box,
+                ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+        }
+        root.addView(
+            errorView,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+
+        setContentView(root)
+    }
+
+    private fun showLoading() {
+        errorView.visibility = View.GONE
+        webView.visibility = View.INVISIBLE
+        loadingView.visibility = View.VISIBLE
+    }
+
+    private fun showWeb() {
+        loadingView.visibility = View.GONE
+        errorView.visibility = View.GONE
+        webView.visibility = View.VISIBLE
+    }
+
+    private fun showError(tried: String) {
+        errorDetail.text = getString(R.string.error_detail, tried)
+        loadingView.visibility = View.GONE
+        webView.visibility = View.INVISIBLE
+        errorView.visibility = View.VISIBLE
+    }
+
+    /** 依次探测：已保存地址（如有）→ 局域网 → Tailscale；任一通则加载，全失败显示错误页。 */
+    private fun startAutoDetect() {
+        showLoading()
+        val seq = ++probeSeq
+        val saved = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_URL, null)
+        val candidates = ArrayList<String>()
+        if (!saved.isNullOrBlank()) candidates.add(saved.trim())
+        if (!candidates.contains(DEFAULT_LAN)) candidates.add(DEFAULT_LAN)
+        if (!candidates.contains(DEFAULT_TAILSCALE)) candidates.add(DEFAULT_TAILSCALE)
+
+        Thread {
+            var found: String? = null
+            for (c in candidates) {
+                if (probeSeq != seq || destroyed) return@Thread
+                if (isReachable(c)) {
+                    found = c
+                    break
+                }
+            }
+            val hit = found
+            mainHandler.post {
+                if (destroyed || probeSeq != seq) return@post
+                if (hit != null) {
+                    loadTarget(hit)
+                } else {
+                    showError(candidates.joinToString("\n"))
+                }
+            }
+        }.start()
+    }
+
+    private fun isReachable(base: String): Boolean {
+        var conn: HttpURLConnection? = null
+        return try {
+            val c = (URL(base).openConnection() as HttpURLConnection).apply {
+                connectTimeout = PROBE_TIMEOUT_MS
+                readTimeout = PROBE_TIMEOUT_MS
+                instanceFollowRedirects = false
+                requestMethod = "GET"
+                useCaches = false
+            }
+            conn = c
+            c.responseCode in 200..599
+        } catch (e: Exception) {
+            false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun loadTarget(url: String) {
+        pageError = false
+        showLoading()
+        webView.loadUrl(url)
+    }
+
+    private fun normalizeUrl(raw: String): String? {
+        var s = raw.trim()
+        if (s.isEmpty()) return null
+        if (!s.startsWith("http://", ignoreCase = true) && !s.startsWith("https://", ignoreCase = true)) {
+            s = "http://$s"
+        }
+        return try {
+            val u = URL(s)
+            if (u.host.isNullOrEmpty()) null else s.trimEnd('/')
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun connectFromInput() {
+        val url = normalizeUrl(errorInput.text.toString())
+        if (url == null) {
+            Toast.makeText(this, R.string.error_bad_url, Toast.LENGTH_SHORT).show()
+            return
+        }
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_URL, url).apply()
+        hideKeyboard()
+        loadTarget(url)
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(errorInput.windowToken, 0)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (errorView.visibility != View.VISIBLE && webView.visibility == View.VISIBLE && webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webView.onResume()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        webView.onPause()
+        CookieManager.getInstance().flush()
+    }
+
+    override fun onDestroy() {
+        destroyed = true
+        probeSeq++
+        CookieManager.getInstance().flush()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.destroy()
+        super.onDestroy()
+    }
+}
