@@ -43,27 +43,29 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v1.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v1.2.apk
           ls -lh dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruobilin-debug-apk
-          path: dist/ruobilin-v1.1.apk
+          path: dist/ruobilin-v1.2.apk
           if-no-files-found: error
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1
-          name: 若比邻 v1.1（安卓安装包）
+          tag_name: v1.2
+          name: 若比邻 v1.2（安卓安装包）
           body: |
             若比邻·远程控制 安卓 App（WebView 套壳，debug 签名，可直接安装）
 
             - 默认自动探测地址：http://192.168.1.3:8000（局域网）→ http://100.106.93.122:8000（Tailscale）
             - 首次打开输入访问密码登录，登录一次后记住
-            - 新增：下拉刷新；长按桌面图标有「截屏 / 睡眠」快捷方式；截图支持全屏查看、缩放并保存到手机相册
-            - 安装包：ruobilin-v1.1.apk（下载后点开安装，允许未知来源即可）
-          files: dist/ruobilin-v1.1.apk
+            - 下拉刷新；长按桌面图标有「截屏 / 睡眠 / 唤醒」快捷方式；截图支持全屏查看、缩放并保存到手机相册
+            - v1.2 新增：网络唤醒（WoL）。连不上电脑时错误页点「唤醒电脑」，或长按图标选「唤醒」，手机直接发魔术封包，唤醒后自动重连
+            - 唤醒限制：需与电脑在同一个 WiFi；Tailscale 不转发局域网广播，出门在外无法远程唤醒
+            - 安装包：ruobilin-v1.2.apk（下载后点开安装，允许未知来源即可）
+          files: dist/ruobilin-v1.2.apk
           make_latest: true

@@ -62,6 +62,12 @@ class MainActivity : Activity() {
         private const val PROBE_TIMEOUT_MS = 1500
         private const val EXTRA_ACTION = "shortcut_action"
         private const val REQ_WRITE = 1001
+        // 网络唤醒（WoL）：电脑网卡 Realtek Gaming 2.5GbE 的 MAC 与局域网地址
+        private const val WOL_MAC = "10-FF-E0-C2-EE-5C"
+        private const val WOL_BROADCAST = "192.168.1.255"
+        private const val WOL_IP = "192.168.1.3"
+        private const val WAKE_RETRY_MS = 3000L
+        private const val WAKE_RETRY_TIMES = 10
     }
 
     private val bgColor = Color.parseColor("#f2f2f7")
@@ -93,16 +99,21 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pendingAction = intent?.getStringExtra(EXTRA_ACTION)
+        val act = intent?.getStringExtra(EXTRA_ACTION)
+        pendingAction = if (act == "wake") null else act
         setupWindow()
         buildUi()
-        startAutoDetect()
+        if (act == "wake") wakeAndRetry() else startAutoDetect()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         val act = intent.getStringExtra(EXTRA_ACTION) ?: return
+        if (act == "wake") {
+            wakeAndRetry()
+            return
+        }
         if (webView.visibility == View.VISIBLE) {
             webView.evaluateJavascript("window.__rbAct && window.__rbAct('$act')", null)
         } else {
@@ -304,6 +315,31 @@ class MainActivity : Activity() {
         )
         box.addView(
             TextView(this).apply {
+                text = getString(R.string.btn_wake)
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                background = roundedBg(Color.parseColor("#34c759"), 14)
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { wakeAndRetry() }
+            },
+            lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10)
+        )
+        box.addView(
+            TextView(this).apply {
+                text = getString(R.string.wake_hint)
+                setTextColor(subColor)
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setLineSpacing(0f, 1.3f)
+            },
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 6)
+        )
+        box.addView(
+            TextView(this).apply {
                 text = getString(R.string.btn_auto)
                 setTextColor(accentColor)
                 textSize = 15f
@@ -408,6 +444,75 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 发魔术封包唤醒电脑，随后 30 秒内反复探测，通了自动进入页面。 */
+    private fun wakeAndRetry() {
+        showLoading()
+        val seq = ++probeSeq
+        Thread {
+            val msg = sendWake()
+            mainHandler.post {
+                if (destroyed || probeSeq != seq) return@post
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            }
+            for (i in 0 until WAKE_RETRY_TIMES) {
+                if (destroyed || probeSeq != seq) return@Thread
+                if (i > 0) Thread.sleep(WAKE_RETRY_MS)
+                if (destroyed || probeSeq != seq) return@Thread
+                for (c in listOf(DEFAULT_LAN, DEFAULT_TAILSCALE)) {
+                    if (probeSeq != seq || destroyed) return@Thread
+                    if (isReachable(c)) {
+                        mainHandler.post {
+                            if (destroyed || probeSeq != seq) return@post
+                            loadTarget(c)
+                        }
+                        return@Thread
+                    }
+                }
+            }
+            mainHandler.post {
+                if (destroyed || probeSeq != seq) return@post
+                showError(listOf(DEFAULT_LAN, DEFAULT_TAILSCALE).joinToString("\n"))
+            }
+        }.start()
+    }
+
+    /** 6 字节 0xFF + 16 次重复 MAC，共 102 字节的魔术封包。 */
+    private fun magicPacket(mac: String): ByteArray? {
+        val parts = mac.split("-", ":")
+        if (parts.size != 6) return null
+        val hw = ByteArray(6)
+        try {
+            parts.forEachIndexed { i, s -> hw[i] = (s.toInt(16) and 0xFF).toByte() }
+        } catch (e: Exception) {
+            return null
+        }
+        val pkt = ByteArray(6 + 16 * 6)
+        for (i in 0 until 6) pkt[i] = 0xFF.toByte()
+        for (r in 0 until 16) System.arraycopy(hw, 0, pkt, 6 + r * 6, 6)
+        return pkt
+    }
+
+    /** 向全网广播、子网广播、定向地址各发一次（端口 9 与 7），提高跨 WiFi/有线段的到达率。 */
+    private fun sendWake(): String {
+        val pkt = magicPacket(WOL_MAC) ?: return "唤醒配置有误"
+        var ok = 0
+        for (host in arrayOf("255.255.255.255", WOL_BROADCAST, WOL_IP)) {
+            for (port in intArrayOf(9, 7)) {
+                var sock: java.net.DatagramSocket? = null
+                try {
+                    sock = java.net.DatagramSocket().apply { broadcast = true }
+                    sock.send(java.net.DatagramPacket(pkt, pkt.size, java.net.InetAddress.getByName(host), port))
+                    ok++
+                } catch (e: Exception) {
+                    // 某些网络禁止全网广播，忽略，继续尝试其它目标
+                } finally {
+                    try { sock?.close() } catch (e: Exception) {}
+                }
+            }
+        }
+        return if (ok > 0) "已发送唤醒包，正在等电脑上线…" else "唤醒包发送失败，请确认手机连的是家里 WiFi"
+    }
+
     private fun loadTarget(url: String) {
         pageError = false
         showLoading()
@@ -451,8 +556,16 @@ class MainActivity : Activity() {
         imm?.hideSoftInputFromWindow(errorInput.windowToken, 0)
     }
 
-    // ---------- JS 桥：把「保存到手机」的截图写入系统相册 ----------
+    // ---------- JS 桥：保存截图到相册 / 发送网络唤醒包 ----------
     inner class WebBridge {
+        /** 供网页调用（仅在本 App 内可用）：直接发魔术封包，不依赖电脑端服务。 */
+        @JavascriptInterface
+        fun wakePc(): String {
+            val msg = sendWake()
+            mainHandler.post { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
+            return msg
+        }
+
         @JavascriptInterface
         fun saveImage(base64: String, name: String): String {
             val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
