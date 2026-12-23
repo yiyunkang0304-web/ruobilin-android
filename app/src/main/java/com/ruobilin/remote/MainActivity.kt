@@ -1,16 +1,24 @@
 package com.ruobilin.remote
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.text.InputType
+import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -18,6 +26,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -31,6 +40,9 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -48,6 +60,8 @@ class MainActivity : Activity() {
         private const val DEFAULT_LAN = "http://192.168.1.3:8000"
         private const val DEFAULT_TAILSCALE = "http://100.106.93.122:8000"
         private const val PROBE_TIMEOUT_MS = 1500
+        private const val EXTRA_ACTION = "shortcut_action"
+        private const val REQ_WRITE = 1001
     }
 
     private val bgColor = Color.parseColor("#f2f2f7")
@@ -57,12 +71,18 @@ class MainActivity : Activity() {
     private val hintColor = Color.parseColor("#aeaeb2")
 
     private lateinit var webView: WebView
+    private lateinit var swipe: SwipeRefreshLayout
     private lateinit var loadingView: View
     private lateinit var errorView: View
     private lateinit var errorDetail: TextView
     private lateinit var errorInput: EditText
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** 桌面快捷方式带过来的动作（screenshot / sleep / lock），页面加载完成后触发。 */
+    private var pendingAction: String? = null
+    /** Android 9 及以下保存截图前等待存储权限的结果。 */
+    private var pendingSave: Pair<String, String>? = null
 
     @Volatile
     private var probeSeq = 0
@@ -73,9 +93,21 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingAction = intent?.getStringExtra(EXTRA_ACTION)
         setupWindow()
         buildUi()
         startAutoDetect()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val act = intent.getStringExtra(EXTRA_ACTION) ?: return
+        if (webView.visibility == View.VISIBLE) {
+            webView.evaluateJavascript("window.__rbAct && window.__rbAct('$act')", null)
+        } else {
+            pendingAction = act
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -121,6 +153,7 @@ class MainActivity : Activity() {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(webView, true)
         }
+        webView.addJavascriptInterface(WebBridge(), "AndroidBridge")
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
@@ -130,19 +163,33 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 CookieManager.getInstance().flush()
+                swipe.isRefreshing = false
                 if (!pageError) showWeb()
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
                     pageError = true
+                    swipe.isRefreshing = false
                     CookieManager.getInstance().flush()
                     showError(request.url.toString())
                 }
             }
         }
-        root.addView(
+        // ---------- 下拉刷新：WebView 外包一层 SwipeRefreshLayout ----------
+        swipe = SwipeRefreshLayout(this).apply {
+            setBackgroundColor(bgColor)
+            setColorSchemeColors(accentColor)
+            setProgressBackgroundColorSchemeColor(Color.WHITE)
+            isEnabled = false
+            setOnRefreshListener { webView.reload() }
+        }
+        swipe.addView(
             webView,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        root.addView(
+            swipe,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
@@ -290,12 +337,16 @@ class MainActivity : Activity() {
         errorView.visibility = View.GONE
         webView.visibility = View.INVISIBLE
         loadingView.visibility = View.VISIBLE
+        swipe.isEnabled = false
+        swipe.isRefreshing = false
     }
 
     private fun showWeb() {
         loadingView.visibility = View.GONE
         errorView.visibility = View.GONE
         webView.visibility = View.VISIBLE
+        swipe.isEnabled = true
+        swipe.isRefreshing = false
     }
 
     private fun showError(tried: String) {
@@ -303,6 +354,8 @@ class MainActivity : Activity() {
         loadingView.visibility = View.GONE
         webView.visibility = View.INVISIBLE
         errorView.visibility = View.VISIBLE
+        swipe.isEnabled = false
+        swipe.isRefreshing = false
     }
 
     /** 依次探测：已保存地址（如有）→ 局域网 → Tailscale；任一通则加载，全失败显示错误页。 */
@@ -358,7 +411,14 @@ class MainActivity : Activity() {
     private fun loadTarget(url: String) {
         pageError = false
         showLoading()
-        webView.loadUrl(url)
+        val act = pendingAction
+        pendingAction = null
+        val target = if (act != null) {
+            url + (if (url.contains("#")) "&" else "#") + "act=" + act
+        } else {
+            url
+        }
+        webView.loadUrl(target)
     }
 
     private fun normalizeUrl(raw: String): String? {
@@ -389,6 +449,70 @@ class MainActivity : Activity() {
     private fun hideKeyboard() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(errorInput.windowToken, 0)
+    }
+
+    // ---------- JS 桥：把「保存到手机」的截图写入系统相册 ----------
+    inner class WebBridge {
+        @JavascriptInterface
+        fun saveImage(base64: String, name: String): String {
+            val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .ifEmpty { "ruobilin_" + System.currentTimeMillis() + ".jpg" }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                pendingSave = base64 to safeName
+                mainHandler.post {
+                    requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_WRITE)
+                }
+                return "请在弹窗中允许存储权限，允许后将自动保存"
+            }
+            return saveImageNow(base64, safeName)
+        }
+    }
+
+    /** 保存 JPEG 到相册：Android 10+ 走 MediaStore（无需权限），9 及以下写 Pictures 目录并通知媒体库。 */
+    private fun saveImageNow(base64: String, name: String): String {
+        return try {
+            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/若比邻")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: return "保存失败"
+                val out = resolver.openOutputStream(uri) ?: return "保存失败"
+                out.use { it.write(bytes) }
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "若比邻")
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, name)
+                FileOutputStream(file).use { it.write(bytes) }
+                MediaScannerConnection.scanFile(this, arrayOf(file.absolutePath), arrayOf("image/jpeg"), null)
+            }
+            "已保存到手机相册（Pictures/若比邻）"
+        } catch (e: Exception) {
+            "保存失败：" + (e.message ?: "")
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_WRITE) return
+        val job = pendingSave
+        pendingSave = null
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED && job != null) {
+            val msg = saveImageNow(job.first, job.second)
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "未授予存储权限，无法保存到相册", Toast.LENGTH_SHORT).show()
+        }
     }
 
     @Suppress("DEPRECATION")
