@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 普通权限，安装即授予：唤醒包需强制绑定 WiFi 网络发送，避免 Tailscale 等 VPN 抢默认路由 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 9 及以下把截图保存到 Pictures 目录时需要；10 及以上走 MediaStore 不需要权限 -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
