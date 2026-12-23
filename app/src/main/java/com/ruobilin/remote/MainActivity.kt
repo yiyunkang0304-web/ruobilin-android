@@ -275,7 +275,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
             addView(
                 box,
-                ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             )
         }
         root.addView(
