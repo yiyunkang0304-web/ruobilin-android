@@ -7,7 +7,8 @@
 - 单个 `MainActivity`：全屏 WebView（无地址栏），状态栏 `#f2f2f7` 浅色沉浸
 - 启动自动探测：已保存地址 → `http://192.168.1.3:8000`（局域网，约 1.5s 超时）→ `http://100.106.93.122:8000`（Tailscale）→ 全失败显示原生错误页，可手填地址保存
 - Cookie 持久化（登录一次记住，按地址分别记忆），返回键：能后退则后退，否则退出
-- `usesCleartextTraffic=true`（内网是 http）；仅申请 `INTERNET` 权限
+- `usesCleartextTraffic=true`（内网是 http）；申请 `INTERNET` 权限（Android 9 及以下另带 `WRITE_EXTERNAL_STORAGE(maxSdk=28)` 用于保存截图）
+- v1.1：下拉刷新（SwipeRefreshLayout）；长按桌面图标快捷方式「截屏 / 睡眠」（`res/xml/shortcuts.xml`，经 `shortcut_action` extra 传给页面 `#act=` 或 `window.__rbAct`）；JS 桥 `AndroidBridge.saveImage` 把截图保存到相册（Android 10+ 走 MediaStore `Pictures/若比邻`）
 
 ## 目录
 
@@ -22,7 +23,7 @@ app/src/main/...              源码与资源
 
 推到 `main` 分支即自动触发 GitHub Actions，产物：
 - Actions Artifact：`ruobilin-debug-apk`
-- Release `v1.0`：`ruobilin-v1.0.apk`（可直接下载安装）
+- Release `v1.1`：`ruobilin-v1.1.apk`（可直接下载安装）
 
 本地构建（需 JDK 17 + Android SDK，且先生成图标）：
 
