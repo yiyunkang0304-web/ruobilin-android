@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
@@ -16,14 +15,11 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import android.text.InputType
 import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceError
@@ -31,12 +27,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -50,7 +43,7 @@ import org.json.JSONObject
  * 若比邻·远程控制 —— 单 Activity 全屏 WebView 套壳。
  *
  * 启动流程：探测 已保存地址 -> 局域网 192.168.1.3:8000 -> Tailscale 100.106.93.122:8000
- * 通则加载网页；全不通则显示原生错误页，可手填地址保存到 SharedPreferences。
+ * 通则加载网页；全不通则停留在加载动画并每隔几秒自动重试，连上后自动进入网页（不显示错误页）。
  */
 class MainActivity : Activity() {
 
@@ -68,21 +61,17 @@ class MainActivity : Activity() {
         private const val WOL_IP = "192.168.1.3"
         private const val WAKE_RETRY_MS = 3000L
         private const val WAKE_RETRY_TIMES = 10
+        private const val RETRY_DELAY_MS = 3000L
     }
 
     private val bgColor = Color.parseColor("#f2f2f7")
     private val accentColor = Color.parseColor("#007aff")
     private val textColor = Color.parseColor("#1c1c1e")
     private val subColor = Color.parseColor("#8e8e93")
-    private val hintColor = Color.parseColor("#aeaeb2")
 
     private lateinit var webView: WebView
     private lateinit var swipe: SwipeRefreshLayout
     private lateinit var loadingView: View
-    private lateinit var errorView: View
-    private lateinit var errorDetail: TextView
-    private lateinit var errorInput: EditText
-    private lateinit var errorPowerBtn: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -119,12 +108,6 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
-
-    private fun roundedBg(color: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(radiusDp).toFloat()
-        setColor(color)
-    }
 
     private fun lp(w: Int, h: Int, top: Int = 0): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) }
@@ -168,7 +151,10 @@ class MainActivity : Activity() {
                     pageError = true
                     swipe.isRefreshing = false
                     CookieManager.getInstance().flush()
-                    showError(request.url.toString())
+                    setPcOnline(false)
+                    // 页面加载失败不显示错误页：回到加载动画，稍后自动重试探测
+                    showLoading()
+                    mainHandler.postDelayed({ if (!destroyed) startAutoDetect() }, 800L)
                 }
             }
         }
@@ -220,149 +206,6 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
-        // ---------- 错误页 ----------
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(56), dp(28), dp(28))
-        }
-        box.addView(
-            ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) },
-            LinearLayout.LayoutParams(dp(76), dp(76))
-        )
-        box.addView(
-            TextView(this).apply {
-                text = getString(R.string.error_title)
-                setTextColor(textColor)
-                textSize = 22f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-            },
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 18)
-        )
-        // ---------- 电源控制：关机状态下显示绿色「开机」（与网页里红色「关机」组成同一按钮双状态） ----------
-        box.addView(
-            TextView(this).apply {
-                text = "电源控制"
-                setTextColor(subColor)
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-            },
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 4)
-        )
-        errorPowerBtn = TextView(this).apply {
-            text = "开机"
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = roundedBg(Color.parseColor("#34c759"), 16)
-            setPadding(dp(28), dp(13), dp(28), dp(13))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { wakeAndRetry() }
-        }
-        box.addView(
-            errorPowerBtn,
-            lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 8)
-        )
-        box.addView(
-            TextView(this).apply {
-                text = "按一下米家插座电源键，远程唤醒电脑"
-                setTextColor(subColor)
-                textSize = 11.5f
-                gravity = Gravity.CENTER
-            },
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 6)
-        )
-
-        errorDetail = TextView(this).apply {
-            setTextColor(subColor)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.3f)
-        }
-        box.addView(
-            errorDetail,
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 8)
-        )
-        errorInput = EditText(this).apply {
-            hint = getString(R.string.error_addr_hint)
-            setHintTextColor(hintColor)
-            setTextColor(textColor)
-            textSize = 15f
-            isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_GO
-            background = roundedBg(Color.WHITE, 14)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_GO) {
-                    connectFromInput()
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-        box.addView(
-            errorInput,
-            lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 20)
-        )
-        box.addView(
-            TextView(this).apply {
-                text = getString(R.string.error_tip)
-                setTextColor(subColor)
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setLineSpacing(0f, 1.3f)
-            },
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 14)
-        )
-        box.addView(
-            TextView(this).apply {
-                text = getString(R.string.btn_connect)
-                setTextColor(Color.WHITE)
-                textSize = 16f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                background = roundedBg(accentColor, 14)
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { connectFromInput() }
-            },
-            lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10)
-        )
-        box.addView(
-            TextView(this).apply {
-                text = getString(R.string.btn_auto)
-                setTextColor(accentColor)
-                textSize = 15f
-                gravity = Gravity.CENTER
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { startAutoDetect() }
-            },
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 4)
-        )
-
-        errorView = ScrollView(this).apply {
-            isFillViewport = true
-            setBackgroundColor(bgColor)
-            visibility = View.GONE
-            addView(
-                box,
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            )
-        }
-        root.addView(
-            errorView,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        )
-
         setContentView(root)
     }
 
@@ -372,14 +215,17 @@ class MainActivity : Activity() {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_ONLINE, online).apply()
     }
 
-    /** 关机指令发出后轮询服务，确认断开就把电源胶囊切成绿色「开机」。 */
+    /** 关机指令发出后轮询服务；确认离线后不切页面，只把网页里的电源按钮切成绿色「开机」。 */
     private fun waitForOffline() {
         Thread.sleep(2500L)
         for (i in 0 until 20) {
             if (destroyed) return
             if (!isReachable(DEFAULT_LAN) && !isReachable(DEFAULT_TAILSCALE)) {
                 mainHandler.post {
-                    if (!destroyed) showError(listOf(DEFAULT_LAN, DEFAULT_TAILSCALE).joinToString("\n"))
+                    if (destroyed) return@post
+                    setPcOnline(false)
+                    // 保留当前网页，网页里的「电源控制」按钮会变成绿色「开机」，点击仍可远程唤醒
+                    webView.evaluateJavascript("window.__rbPcOnline&&window.__rbPcOnline(false)", null)
                 }
                 return
             }
@@ -388,7 +234,6 @@ class MainActivity : Activity() {
     }
 
     private fun showLoading() {
-        errorView.visibility = View.GONE
         webView.visibility = View.INVISIBLE
         loadingView.visibility = View.VISIBLE
         swipe.isEnabled = false
@@ -397,49 +242,40 @@ class MainActivity : Activity() {
 
     private fun showWeb() {
         loadingView.visibility = View.GONE
-        errorView.visibility = View.GONE
         webView.visibility = View.VISIBLE
         swipe.isEnabled = true
         swipe.isRefreshing = false
         setPcOnline(true)
     }
 
-    private fun showError(tried: String) {
-        errorDetail.text = getString(R.string.error_detail, tried)
-        loadingView.visibility = View.GONE
-        webView.visibility = View.INVISIBLE
-        errorView.visibility = View.VISIBLE
-        swipe.isEnabled = false
-        swipe.isRefreshing = false
-        setPcOnline(false)
-    }
-
-    /** 依次探测：已保存地址（如有）→ 局域网 → Tailscale；任一通则加载，全失败显示错误页。 */
+    /**
+     * 依次探测：已保存地址（如有）→ 局域网 → Tailscale；
+     * 全不通就停留在加载动画，每隔 [RETRY_DELAY_MS] 自动重试，直到连上自动进入网页。
+     */
     private fun startAutoDetect() {
         showLoading()
         val seq = ++probeSeq
-        val saved = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_URL, null)
-        val candidates = ArrayList<String>()
-        if (!saved.isNullOrBlank()) candidates.add(saved.trim())
-        if (!candidates.contains(DEFAULT_LAN)) candidates.add(DEFAULT_LAN)
-        if (!candidates.contains(DEFAULT_TAILSCALE)) candidates.add(DEFAULT_TAILSCALE)
-
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         Thread {
-            var found: String? = null
-            for (c in candidates) {
-                if (probeSeq != seq || destroyed) return@Thread
-                if (isReachable(c)) {
-                    found = c
-                    break
+            while (!destroyed && probeSeq == seq) {
+                val candidates = ArrayList<String>()
+                val saved = prefs.getString(KEY_URL, null)
+                if (!saved.isNullOrBlank()) candidates.add(saved.trim())
+                if (!candidates.contains(DEFAULT_LAN)) candidates.add(DEFAULT_LAN)
+                if (!candidates.contains(DEFAULT_TAILSCALE)) candidates.add(DEFAULT_TAILSCALE)
+                for (c in candidates) {
+                    if (probeSeq != seq || destroyed) return@Thread
+                    if (isReachable(c)) {
+                        mainHandler.post {
+                            if (!destroyed && probeSeq == seq) loadTarget(c)
+                        }
+                        return@Thread
+                    }
                 }
-            }
-            val hit = found
-            mainHandler.post {
-                if (destroyed || probeSeq != seq) return@post
-                if (hit != null) {
-                    loadTarget(hit)
-                } else {
-                    showError(candidates.joinToString("\n"))
+                try {
+                    Thread.sleep(RETRY_DELAY_MS)
+                } catch (e: InterruptedException) {
+                    return@Thread
                 }
             }
         }.start()
@@ -491,7 +327,8 @@ class MainActivity : Activity() {
             }
             mainHandler.post {
                 if (destroyed || probeSeq != seq) return@post
-                showError(listOf(DEFAULT_LAN, DEFAULT_TAILSCALE).joinToString("\n"))
+                // 唤醒后仍未连上：不显示错误页，回到加载动画并持续自动重试
+                startAutoDetect()
             }
         }.start()
     }
@@ -609,36 +446,6 @@ class MainActivity : Activity() {
         webView.loadUrl(url)
     }
 
-    private fun normalizeUrl(raw: String): String? {
-        var s = raw.trim()
-        if (s.isEmpty()) return null
-        if (!s.startsWith("http://", ignoreCase = true) && !s.startsWith("https://", ignoreCase = true)) {
-            s = "http://$s"
-        }
-        return try {
-            val u = URL(s)
-            if (u.host.isNullOrEmpty()) null else s.trimEnd('/')
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun connectFromInput() {
-        val url = normalizeUrl(errorInput.text.toString())
-        if (url == null) {
-            Toast.makeText(this, R.string.error_bad_url, Toast.LENGTH_SHORT).show()
-            return
-        }
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_URL, url).apply()
-        hideKeyboard()
-        loadTarget(url)
-    }
-
-    private fun hideKeyboard() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(errorInput.windowToken, 0)
-    }
-
     // ---------- JS 桥：保存截图 / 开机卡云控制 / 网络唤醒 ----------
     inner class WebBridge {
         /** 供网页调用（仅在本 App 内可用）：优先走米家开机卡，未绑定则在同一 WiFi 发魔术封包。 */
@@ -710,6 +517,28 @@ class MainActivity : Activity() {
             return "正在通过开机卡重启…"
         }
 
+        /** 设备页底部版本信息：当前安装包的真实版本名（如 1.8）。 */
+        @JavascriptInterface
+        fun appVersion(): String {
+            return try {
+                val info = if (Build.VERSION.SDK_INT >= 33)
+                    packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+                else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0)
+                info.versionName ?: ""
+            } catch (e: Exception) { "" }
+        }
+
+        /** 设备页底部版本信息：当前安装包的真实 versionCode。 */
+        @JavascriptInterface
+        fun appBuild(): Int {
+            return try {
+                val info = if (Build.VERSION.SDK_INT >= 33)
+                    packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+                else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0)
+                if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else @Suppress("DEPRECATION") info.versionCode
+            } catch (e: Exception) { 0 }
+        }
+
         @JavascriptInterface
         fun saveImage(base64: String, name: String): String {
             val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -774,7 +603,7 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun fallbackBack() {
-        if (errorView.visibility != View.VISIBLE && webView.visibility == View.VISIBLE && webView.canGoBack()) {
+        if (webView.visibility == View.VISIBLE && webView.canGoBack()) {
             webView.goBack()
         } else {
             super.onBackPressed()
@@ -784,7 +613,7 @@ class MainActivity : Activity() {
     /** 返回键优先关闭截图全屏查看器/弹层，回到上层菜单，而不是直接退出App或回退页面 */
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (errorView.visibility != View.VISIBLE && webView.visibility == View.VISIBLE) {
+        if (webView.visibility == View.VISIBLE) {
             webView.evaluateJavascript(
                 "(function(){try{return !!(window.__rbBack&&window.__rbBack());}catch(e){return false;}})()"
             ) { ret -> mainHandler.post { if (ret != "true") fallbackBack() } }
