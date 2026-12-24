@@ -284,6 +284,113 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 6 字节 0xFF + 16 次重复 MAC，共 102 字节的魔术封包。 */
+    private fun magicPacket(mac: String): ByteArray? {
+        val parts = mac.split("-", ":")
+        if (parts.size != 6) return null
+        val hw = ByteArray(6)
+        try {
+            parts.forEachIndexed { i, s -> hw[i] = (s.toInt(16) and 0xFF).toByte() }
+        } catch (e: Exception) {
+            return null
+        }
+        val pkt = ByteArray(6 + 16 * 6)
+        for (i in 0 until 6) pkt[i] = 0xFF.toByte()
+        for (r in 0 until 16) System.arraycopy(hw, 0, pkt, 6 + r * 6, 6)
+        return pkt
+    }
+
+    /** 取当前 WiFi 网络：把唤醒包绑定到它，避免 Tailscale 等 VPN 抢走默认路由导致包发进隧道。 */
+    private fun wifiNetwork(): android.net.Network? {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                ?: return null
+            cm.allNetworks.firstOrNull { n ->
+                cm.getNetworkCapabilities(n)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** 按 WiFi 实际 IP/掩码算出子网广播地址，适配非 192.168.1.x 的路由器。 */
+    private fun wifiBroadcast(): String? {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                ?: return null
+            for (n in cm.allNetworks) {
+                val cap = cm.getNetworkCapabilities(n) ?: continue
+                if (!cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) continue
+                val lp = cm.getLinkProperties(n) ?: continue
+                for (la in lp.linkAddresses) {
+                    val a = la.address as? java.net.Inet4Address ?: continue
+                    val p = la.prefixLength
+                    if (p <= 0 || p >= 31) continue
+                    var ip = 0
+                    for (x in a.address) ip = (ip shl 8) or (x.toInt() and 0xFF)
+                    val mask = ((0xFFFFFFFFL shl (32 - p)) and 0xFFFFFFFFL).toInt()
+                    val bcast = (ip and mask) or mask.inv()
+                    val bytes = byteArrayOf(
+                        (bcast ushr 24).toByte(), (bcast ushr 16).toByte(),
+                        (bcast ushr 8).toByte(), bcast.toByte()
+                    )
+                    return java.net.InetAddress.getByAddress(bytes).hostAddress
+                }
+            }
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** 向全网广播、实际子网广播、固定子网广播、定向地址各发端口 9/7，并强制绑定 WiFi。 */
+    private fun sendWake(): String {
+        val pkt = magicPacket(WOL_MAC) ?: return "唤醒配置有误"
+        val wifi = wifiNetwork()
+        val targets = LinkedHashSet<String>()
+        targets.add("255.255.255.255")
+        wifiBroadcast()?.let { targets.add(it) }
+        targets.add(WOL_BROADCAST)
+        targets.add(WOL_IP)
+        var ok = 0
+        for (host in targets) {
+            for (port in intArrayOf(9, 7)) {
+                var sock: java.net.DatagramSocket? = null
+                try {
+                    val socket = java.net.DatagramSocket().apply { broadcast = true }
+                    sock = socket
+                    if (wifi != null) {
+                        // 绑定失败也继续按默认路由发，至少不比旧版差
+                        try { wifi.bindSocket(socket) } catch (e: Exception) {}
+                    }
+                    socket.send(java.net.DatagramPacket(pkt, pkt.size, java.net.InetAddress.getByName(host), port))
+                    ok++
+                } catch (e: Exception) {
+                    // 某些网络禁止全网广播，忽略并继续尝试其它目标
+                } finally {
+                    try { sock?.close() } catch (e: Exception) {}
+                }
+            }
+        }
+        return when {
+            ok == 0 -> "唤醒包发送失败，请确认手机连的是家里 WiFi"
+            wifi == null -> "未检测到 WiFi，唤醒包可能发不出去；请连上家里 WiFi 再试"
+            else -> "已发送唤醒包，正在等电脑上线…"
+        }
+    }
+
+    /** 已绑定开机卡时优先走米家云（家里/外地均可，电脑关机时也能发），否则回退同 WiFi 魔术包。 */
+    private fun wakeByBest(): String {
+        if (MiCloudBridge.getConfig(this) != null) {
+            val r = MiCloudBridge.power(this, true)
+            if (r.contains("操作太频繁")) return r
+            if (!r.contains("失败") && !r.contains("未响应") && !r.contains("尚未")) return r
+            val w = sendWake()
+            return "$r；已同时尝试局域网唤醒：$w"
+        }
+        return sendWake()
+    }
+
     /** 点绿色「开机」后：发开机指令（米家开机卡 / 魔术封包），随后反复探测，通了自动把主界面刷成在线。 */
     private fun wakeAndRetry() {
         val seq = ++probeSeq
