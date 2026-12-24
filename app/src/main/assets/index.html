@@ -147,10 +147,6 @@
   .q-hero-btn.plug.on .q-switch { background: #34c759; }
   .q-hero-btn.plug.on .q-switch::after { left: 22px; }
   .q-hero-btn.plug.busy { opacity: .6; pointer-events: none; }
-  /* 米家插座（接电脑电源键的 Mesh 通断器） */
-  .q-hero-btn.plug.mi { background: linear-gradient(160deg, #ffffff 0%, #f0f6ff 100%); border-color: rgba(0, 122, 255, .16);
-    box-shadow: 0 1px 2px rgba(0,0,0,.03), 0 8px 18px -14px rgba(0,122,255,.5); }
-  .q-hero-btn.plug.mi .q-ico { background: linear-gradient(135deg, #5ac8fa, #007aff); box-shadow: 0 8px 16px -10px rgba(0,122,255,.9); }
   .q-ico { width: 32px; height: 32px; border-radius: 10px; background: rgba(255, 255, 255, .22); display: grid; place-items: center; }
   .q-ico svg { width: 18px; height: 18px; }
   .q-name { font-size: 14.5px; font-weight: 700; letter-spacing: .01em; line-height: 1.2; }
@@ -165,26 +161,33 @@
   .q-mini .q-l { font-size: 10px; font-weight: 600; color: #48484a; letter-spacing: -.2px; white-space: nowrap; }
 
   /* 开机统计 */
-  .boot-card { padding: 14px 16px 0; }
-  .boot-top { display: flex; align-items: center; gap: 12px; padding-bottom: 13px; }
-  .boot-top .glyph { width: 38px; height: 38px; border-radius: 12px; flex: none; }
-  .boot-top .glyph svg { width: 19px; height: 19px; }
+  .boot-card { padding: 13px 16px 0; }
+  .boot-top { display: flex; align-items: center; gap: 11px; padding-bottom: 10px; }
+  .boot-top .glyph { width: 36px; height: 36px; border-radius: 11px; flex: none; }
+  .boot-top .glyph svg { width: 18px; height: 18px; }
   .boot-main { flex: 1; min-width: 0; }
-  .boot-k { font-size: 11.5px; font-weight: 600; color: var(--sub); line-height: 1.2; }
-  .boot-v { font-size: 16px; font-weight: 700; letter-spacing: -.2px; margin-top: 2px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .boot-sub { font-size: 11.5px; color: var(--sub); margin-top: 2px; line-height: 1.2; font-variant-numeric: tabular-nums; min-height: 14px; }
-  .boot-prev { flex: none; text-align: right; max-width: 42%; }
-  .boot-pv { font-size: 13px; font-weight: 600; margin-top: 3px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .boot-k { font-size: 11px; font-weight: 600; color: var(--sub); line-height: 1.2; }
+  .boot-v { margin-top: 3px; font-size: 16px; font-weight: 700; letter-spacing: -.3px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .boot-v .pfx, .boot-pv .pfx { margin-right: 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0; color: var(--sub); }
+  .boot-sub { margin-top: 3px; font-size: 10.5px; font-weight: 500; color: var(--sub); line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; min-height: 13px; }
+  .boot-prev { flex: none; max-width: 46%; padding-left: 10px; border-left: 1px solid var(--sep); text-align: right; }
+  .boot-pv { margin-top: 3px; font-size: 12.5px; font-weight: 700; letter-spacing: -.2px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .boot-grid { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--sep); }
-  .boot-cell { padding: 11px 2px 12px; text-align: center; min-width: 0; }
+  .boot-cell { padding: 9px 2px 10px; text-align: center; min-width: 0; }
   .boot-cell + .boot-cell { border-left: 1px solid var(--sep); }
-  .bc-k { font-size: 11.5px; font-weight: 600; color: var(--sub); line-height: 1.2; }
-  .bc-v { margin-top: 3px; font-size: 15.5px; font-weight: 700; letter-spacing: -.3px; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .bc-s { margin-top: 4px; font-size: 11px; font-weight: 500; color: var(--sub); line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .boot-cfg { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 10px 0 11px; border-top: 1px solid var(--sep); font-size: 12px; font-weight: 500; color: var(--sub); }
-  .boot-cfg .bcfg-in { width: 52px; border: none; outline: none; background: #f2f2f7; border-radius: 8px; padding: 5px 7px; font-family: inherit; font-size: 13px; font-weight: 700; color: var(--text); text-align: center; font-variant-numeric: tabular-nums; }
+  .bc-k { font-size: 11px; font-weight: 600; color: var(--sub); line-height: 1.2; }
+  .bc-v { margin-top: 4px; font-size: 17.5px; font-weight: 700; letter-spacing: -.5px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bc-v .u { margin-left: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: 0; color: var(--sub); }
+  .bc-s { margin-top: 5px; font-size: 10.5px; font-weight: 500; color: var(--sub); line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bc-s .n { font-weight: 600; color: #6e6e73; }
+  .bc-s .u { margin-left: 2px; font-size: 10px; color: var(--sub2); }
+  .bc-s .d { margin: 0 4px; color: #c7c7cc; }
+  .bc-s .c { font-weight: 600; color: #6e6e73; }
+  .boot-cfg { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 5px; padding: 9px 0 10px; border-top: 1px solid var(--sep); font-size: 11px; font-weight: 500; color: var(--sub); }
+  .boot-cfg .bcfg-in { width: 52px; border: none; outline: none; background: #f2f2f7; border-radius: 7px; padding: 4px 6px; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--text); text-align: center; font-variant-numeric: tabular-nums; }
   .boot-cfg .bcfg-in:focus { box-shadow: 0 0 0 2px rgba(0, 122, 255, .3); }
   .boot-cfg .bcfg-u { font-weight: 600; }
+  .boot-cfg .bcfg-dot { color: #c7c7cc; }
 
   /* 移动插座用电统计 */
   .plugstat-card { padding: 0 18px; }
@@ -790,7 +793,7 @@
         <span>电费估算</span>
         <input id="cfg-watts" class="bcfg-in" type="number" inputmode="decimal" min="1" max="3000" step="10" aria-label="电脑功率（瓦）">
         <span class="bcfg-u">W</span>
-        <span>·</span>
+        <span class="bcfg-dot">·</span>
         <input id="cfg-price" class="bcfg-in" type="number" inputmode="decimal" min="0" max="10" step="0.05" aria-label="电价（元每度）">
         <span class="bcfg-u">元/度</span>
       </div>
@@ -803,7 +806,7 @@
         <button data-range="y">每年</button>
       </div>
       <div class="hist-view" id="hist-view"></div>
-      <div class="hist-foot">统计实际开机时长（睡眠 / 休眠不计入），数据来自 Windows 系统日志；米家插座为通断器、不带功率计量，因此电费仍按上方设定功率 × 时长 × 电价估算，仅供参考。</div>
+      <div class="hist-foot">统计实际开机时长（睡眠 / 休眠不计入），数据来自 Windows 系统日志；米家开机卡只能模拟电源键、不带功率计量，因此电费仍按上方设定功率 × 时长 × 电价估算，仅供参考。</div>
     </div>
     <div class="sec-title stat-sub">
       <span>移动插座用电</span>
@@ -919,7 +922,7 @@
     <div class="tc-mask" id="mi-mask"></div>
     <div class="tc-panel">
       <div class="tc-head"><b>绑定米家开机卡</b><button id="mi-cancel">取消</button></div>
-      <p class="mi-tip">粘贴「开机卡配置码」即可绑定。凭据只保存在手机 App 私有目录，不进网页、不上传。绑定后电源控制里的「开/关机」键、快捷操作里的「米家插座」与「重启」都直接走米家云，电脑关机时也能用，家里和外地均可。</p>
+      <p class="mi-tip">粘贴「开机卡配置码」即可绑定。凭据只保存在手机 App 私有目录，不进网页、不上传。绑定后电源控制里的「开/关机」键、快捷操作里的「关机」与「重启」都直接走米家云，电脑关机时也能用，家里和外地均可。</p>
       <textarea class="mi-input" id="mi-code" rows="4" spellcheck="false" placeholder="在此粘贴配置码…"></textarea>
       <button class="btn-primary picker-btn" id="mi-save" style="background:#34c759">
         <svg class="i"><use href="#i-wake"/></svg><span>保存并绑定</span>
@@ -935,11 +938,6 @@
           <span class="q-ico"><svg class="i"><use href="#i-power"/></svg></span>
           <span class="q-txt"><span class="q-name" id="plug-name">移动插座</span><span class="q-sub" id="plug-sub">正在读取状态…</span></span>
           <span class="q-switch" id="plug-switch"></span>
-        </button>
-        <button class="q-hero-btn plug mi" id="mi-plug-btn" type="button">
-          <span class="q-ico"><svg class="i"><use href="#i-wake"/></svg></span>
-          <span class="q-txt"><span class="q-name">米家插座</span><span class="q-sub" id="mi-plug-sub">正在读取状态…</span></span>
-          <span class="q-switch" id="mi-plug-switch"></span>
         </button>
         <button class="q-hero-btn shot" data-action="screenshot">
           <span class="q-ico"><svg class="i"><use href="#i-camera"/></svg></span>
@@ -1148,8 +1146,8 @@
   const CONFIRM = {
     shutdown:  { title: '确定要关机吗？', msg: '电脑将立即关机，远程连接会断开。', ok: '关机', danger: true },
     restart:   { title: '确定要重启吗？', msg: '电脑将立即重启，远程连接会断开。', ok: '重启', danger: true },
-    sleep:     { title: '确定要睡眠吗？', msg: '睡眠后远程连接会断开，需要到电脑前唤醒。', ok: '睡眠' },
-    hibernate: { title: '确定要休眠吗？', msg: '休眠后远程连接会断开，需要到电脑前唤醒。', ok: '休眠' }
+    sleep:     { title: '确定要睡眠吗？', msg: '睡眠后远程连接会断开；之后在 App 里点绿色「开机」即可唤醒（已绑定米家开机卡走开机卡，否则走局域网唤醒）。', ok: '睡眠' },
+    hibernate: { title: '确定要休眠吗？', msg: '休眠后远程连接会断开；之后在 App 里点绿色「开机」即可唤醒（已绑定米家开机卡走开机卡，否则走局域网唤醒）。', ok: '休眠' }
   };
   const HINT = {
     shutdown: '正在关机…', restart: '正在重启…', sleep: '正在睡眠…', hibernate: '正在休眠…', lock: '已锁屏',
@@ -1157,7 +1155,7 @@
     playpause: '播放/暂停', next: '下一曲', prev: '上一曲',
     taskmgr: '已打开任务管理器', show_desktop: '已显示桌面', screen_off: '已关闭屏幕'
   };
-  // 米家开机卡 / 米家插座：绑定后「关机 / 重启」直接走云端开机卡（电脑关机时也能用）
+  // 米家开机卡：绑定后「关机 / 重启」直接走云端开机卡（电脑关机时也能用）
   function miBound() {
     if (!window.AndroidBridge || typeof AndroidBridge.miCardStatus !== 'function') return false;
     try { return !!JSON.parse(AndroidBridge.miCardStatus()).bound; } catch (e) { return false; }
@@ -1232,7 +1230,7 @@
     }
     const bound = miBound();
     const ok = await confirmBox(bound
-      ? { title: '按一下电源键关机？', msg: '将通过米家插座模拟按一下机箱电源键，电脑关机、远程连接断开。之后在 App 里点绿色「开机」即可远程开机。', ok: '关机', danger: true }
+      ? { title: '按一下电源键关机？', msg: '将通过米家开机卡模拟按一下机箱电源键，电脑关机、远程连接断开。之后在 App 里点绿色「开机」即可远程开机。', ok: '关机', danger: true }
       : CONFIRM.shutdown);
     if (!ok) return;
     if (bound) {
@@ -1254,7 +1252,7 @@
     if (CONFIRM[action]) {
       const cfg = (action === 'shutdown' && miBound())
         ? { title: '按一下电源键关机？',
-            msg: '将通过米家插座模拟按一下机箱电源键，电脑关机、远程连接断开。开机时在 App 里点绿色「开机」即可。',
+            msg: '将通过米家开机卡模拟按一下机箱电源键，电脑关机、远程连接断开。开机时在 App 里点绿色「开机」即可。',
             ok: '关机', danger: true }
         : CONFIRM[action];
       const ok = await confirmBox(cfg);
@@ -1531,7 +1529,7 @@
     let did = '';
     if (bound) { try { did = JSON.parse(AndroidBridge.miCardStatus()).did || ''; } catch (e) {} }
     $('#mi-desc').textContent = bound
-      ? ('已绑定 ' + did + ' · 电源控制与米家插座走米家云')
+      ? ('已绑定 ' + did + ' · 电源控制与开机卡走米家云')
       : '未绑定 · 电源控制走系统命令，开机靠 WoL';
     setPowerHeroUI(pcOnline());
     $('#mi-st').textContent = bound ? '已绑定' : '未绑定';
@@ -1666,51 +1664,6 @@
   });
   refreshPlug(true);
   setInterval(() => { if (!document.hidden) refreshPlug(true); }, 15000);
-
-  // ===== 米家插座（Mesh PCIe 开机卡，插在电脑上） =====
-  const miPlugBtn = $('#mi-plug-btn');
-  let miPlugState = null;
-  let miPlugBusy = false;
-  function renderMiPlug(p, err) {
-    if (p && p.ok) {
-      miPlugState = p;
-      $('#mi-plug-sub').textContent = (p.on ? '已开启' : '已关闭') + (p.connected === false ? ' · 离线' : ' · 米家云在线');
-      miPlugBtn.classList.toggle('on', !!p.on);
-      miPlugBtn.classList.remove('busy');
-      return;
-    }
-    miPlugState = null;
-    miPlugBtn.classList.remove('on', 'busy');
-    $('#mi-plug-sub').textContent = (err && /未找到/.test(err))
-      ? '未绑定 · 请在设备页绑定开机卡' : (err ? ('暂不可用 · ' + err) : '正在读取状态…');
-  }
-  async function refreshMiPlug(silent) {
-    if (miPlugBusy) return;
-    try {
-      const j = await apiFetch('/api/mi-plug', { cache: 'no-store' }).then(r => r.json());
-      renderMiPlug(j, j.error);
-    } catch (e) { if (!silent) renderMiPlug(null, '服务未就绪'); }
-  }
-  miPlugBtn.addEventListener('click', async () => {
-    if (miPlugBusy) return;
-    if (!miPlugState) {
-      toast('请先在「设备 → 米家开机卡」绑定配置码');
-      $('#mi-setup') && $('#mi-setup').click();
-      return;
-    }
-    miPlugBusy = true;
-    miPlugBtn.classList.add('busy');
-    const want = !miPlugState.on;
-    renderMiPlug(Object.assign({}, miPlugState, { on: want }));
-    try {
-      const j = await post('/api/mi-plug', { on: want });
-      if (j.ok) { renderMiPlug(j); toast(want ? '米家插座已开启' : '米家插座已关闭'); }
-      else { toast('米家插座控制失败：' + (j.error || '')); refreshMiPlug(true); }
-    } catch (e) { toast('连接失败，请检查网络'); refreshMiPlug(true); }
-    miPlugBusy = false;
-  });
-  refreshMiPlug(true);
-  setInterval(() => { if (!document.hidden) refreshMiPlug(true); }, 20000);
 
   document.querySelectorAll('[data-action]').forEach(btn => {
     const action = btn.dataset.action;
@@ -1899,6 +1852,29 @@
     if (d > 0) return d + ' 天 ' + h + ' 小时';
     if (h > 0) return h + ' 小时 ' + m + ' 分';
     return m + ' 分钟';
+  }
+  // 顶部开机时长：数字大、单位小（与日历视图同一套取整规则：<1h 分钟，1-10h 一位小数，其余取整带千分位）
+  function fmtDurHtml(sec) {
+    sec = Math.max(0, Math.round(Number(sec || 0)));
+    const u = s => '<span class="u">' + s + '</span>';
+    if (sec < 60) return '0' + u('分');
+    const h = sec / 3600;
+    if (h < 1) return Math.round(sec / 60) + u('分钟');
+    if (h < 10) return (Math.round(h * 10) / 10).toFixed(1).replace(/\.0$/, '') + u('小时');
+    return (h >= 1000 ? Math.round(h).toLocaleString() : String(Math.round(h))) + u('小时');
+  }
+  // 开机时刻：日期前缀小字、时刻加粗（今天 18:18 → 前缀「今天」+ 18:18）
+  function fmtBootHtml(s) {
+    if (!s) return '--';
+    const t = new Date(String(s).replace(' ', 'T'));
+    if (isNaN(t.getTime())) return esc(String(s));
+    const txt = fmtBootTime(s), k = txt.lastIndexOf(' ');
+    if (k < 0) return esc(txt);
+    return '<span class="pfx">' + esc(txt.slice(0, k)) + '</span>' + esc(txt.slice(k + 1));
+  }
+  function fmtBootSub(n, sec) {
+    return '<span class="n">' + (n == null ? '--' : n) + '</span><span class="u">次</span>' +
+      '<span class="d">·</span><span class="c">' + fmtCost(sec) + '</span>';
   }
   function fmtBootTime(s) {
     if (!s) return '--';
@@ -2222,18 +2198,17 @@
   }
   function applyBoot() {
     const b = bootData || {};
-    $('#boot-current').textContent = fmtBootTime(b.boot_current);
-    $('#boot-previous').textContent = fmtBootTime(b.boot_previous);
+    $('#boot-current').innerHTML = fmtBootHtml(b.boot_current);
+    $('#boot-previous').innerHTML = fmtBootHtml(b.boot_previous);
     if (b.uptime_seconds != null && !lastInfo) {
       $('#boot-uptime').textContent = '已运行 ' + fmtUptime(b.uptime_seconds);
     }
-    const cnt = n => (n == null ? '--' : n) + ' 次 · ';
-    $('#boot-today').textContent = fmtDur(b.today_seconds, true);
-    $('#boot-month').textContent = fmtDur(b.month_seconds, true);
-    $('#boot-year').textContent = fmtDur(b.year_seconds, true);
-    $('#boot-today-sub').textContent = cnt(b.count_today) + fmtCost(b.today_seconds);
-    $('#boot-month-sub').textContent = cnt(b.count_month) + fmtCost(b.month_seconds);
-    $('#boot-year-sub').textContent = cnt(b.count_year) + fmtCost(b.year_seconds);
+    $('#boot-today').innerHTML = fmtDurHtml(b.today_seconds);
+    $('#boot-month').innerHTML = fmtDurHtml(b.month_seconds);
+    $('#boot-year').innerHTML = fmtDurHtml(b.year_seconds);
+    $('#boot-today-sub').innerHTML = fmtBootSub(b.count_today, b.today_seconds);
+    $('#boot-month-sub').innerHTML = fmtBootSub(b.count_month, b.month_seconds);
+    $('#boot-year-sub').innerHTML = fmtBootSub(b.count_year, b.year_seconds);
     syncCfgInputs(false);
     renderHist();
   }
@@ -2654,7 +2629,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '2.5' };
+  const RB_VER = { version: '2.6' };
   (function renderVersion() {
     let appVer = '';
     try {

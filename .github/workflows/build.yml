@@ -58,27 +58,30 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v2.5.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v2.6.apk
           ls -lh dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruobilin-debug-apk
-          path: dist/ruobilin-v2.5.apk
+          path: dist/ruobilin-v2.6.apk
           if-no-files-found: error
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.5
-          name: 若比邻 v2.5（安卓安装包）
+          tag_name: v2.6
+          name: 若比邻 v2.6（安卓安装包）
           body: |
             若比邻·远程控制 安卓 App（WebView 套壳，固定签名，可直接安装）
 
             - 默认自动探测地址：http://192.168.1.3:8000（局域网）→ http://100.106.93.122:8000（Tailscale）
             - 首次打开输入访问密码登录，登录一次后记住
             - 下拉刷新；截图支持全屏查看、缩放并保存到手机相册
+            - v2.6 快捷操作移除「米家插座」开关（与电源键重复、用处不大）；米家开机卡绑定与关机/重启走开机卡均保留
+            - v2.6 开机统计上半部分重新排版：时长单位统一为小号字（8.1 小时 / 344 小时 / 1,206 小时），日期前缀弱化、单位不再重复堆叠
+            - v2.6 睡眠 / 休眠提示改为：之后在 App 里点绿色「开机」即可唤醒（开机卡或局域网唤醒）
             - v2.5 「移动插座用电」界面再次优化：状态带绿点/灰点指示，今日通电改为暖色焦点块（大号时长 + 电费/度数），本月与今年改两列并排，近 7 天改细柱图且今日高亮，底部说明收为一行
             - v2.4 「移动插座用电」卡片重新设计：去掉拥挤的三栏数字（文字重叠），改为今日/本月/今年清爽清单行（左侧时长、右侧电费与度数），近 7 天通电改为 7 列柱状图，顶部展示当前状态与实时功率
             - v2.4 修复 App 内「打开程序」「运行中的程序」图标变回默认 emoji：本地页面加载图标改用带令牌的地址
@@ -92,6 +95,6 @@ jobs:
             - v1.9 电脑关机后保留当前网页并把「电源控制」按钮切为绿色「开机」，点击即可远程唤醒
             - v1.9 设备页底部显示版本号，状态栏与页面风格统一
             - 米家开机卡配置码仅在设备页导入一次，凭据只存手机 App 私有目录
-            - 安装包：ruobilin-v2.5.apk（下载后点开安装，允许未知来源即可）
-          files: dist/ruobilin-v2.5.apk
+            - 安装包：ruobilin-v2.6.apk（下载后点开安装，允许未知来源即可）
+          files: dist/ruobilin-v2.6.apk
           make_latest: true

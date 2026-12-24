@@ -16,8 +16,8 @@ android {
         applicationId = "com.ruobilin.remote"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "2.5"
+        versionCode = 17
+        versionName = "2.6"
     }
 
     signingConfigs {
