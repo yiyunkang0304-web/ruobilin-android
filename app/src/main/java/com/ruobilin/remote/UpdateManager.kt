@@ -72,78 +72,82 @@ object UpdateManager {
         if (!manual && now - prefs.getLong(KEY_LAST_CHECK, 0L) < CHECK_INTERVAL_MS) return
         busy = true
         if (manual) toast(activity, "正在检查更新…")
+        Thread { runCheck(activity, base, token, manual, prefs, now) }.start()
+    }
+
+    /** 后台检查 + 下载线程体（独立函数以便使用普通 return）。 */
+    private fun runCheck(activity: Activity, base: String, token: String, manual: Boolean,
+                         prefs: android.content.SharedPreferences, now: Long) {
         val appCtx = activity.applicationContext
-        Thread {
-            var info: JSONObject? = null
-            try {
-                val conn = URL("$base/api/app-update").openConnection() as HttpURLConnection
-                conn.connectTimeout = 5000
-                conn.readTimeout = 8000
-                conn.setRequestProperty("X-RB-Token", token)
-                if (conn.responseCode == 200) {
-                    val j = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                    if (j.optBoolean("ok")) info = j
-                }
-                conn.disconnect()
-            } catch (e: Exception) {
+        var info: JSONObject? = null
+        try {
+            val conn = URL("$base/api/app-update").openConnection() as HttpURLConnection
+            conn.connectTimeout = 5000
+            conn.readTimeout = 8000
+            conn.setRequestProperty("X-RB-Token", token)
+            if (conn.responseCode == 200) {
+                val j = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                if (j.optBoolean("ok")) info = j
             }
-            prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
-            val cur = currentVersion(appCtx)
-            val data: JSONObject? = info
-            val remote = data?.optString("version")?.trim().orEmpty()
-            if (data == null || remote.isBlank()) {
-                busy = false
-                if (manual) activity.runOnUiThread { toast(activity, "检查更新失败，请稍后再试") }
-                return
+            conn.disconnect()
+        } catch (e: Exception) {
+        }
+        prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
+        val cur = currentVersion(appCtx)
+        val data: JSONObject? = info
+        val remote = data?.optString("version")?.trim().orEmpty()
+        if (data == null || remote.isBlank()) {
+            busy = false
+            if (manual) activity.runOnUiThread { toast(activity, "检查更新失败，请稍后再试") }
+            return
+        }
+        if (!newer(remote, cur)) {
+            busy = false
+            if (manual) activity.runOnUiThread { toast(activity, "已是最新版本 v$cur") }
+            return
+        }
+        val apk = File(File(appCtx.cacheDir, "updates"), "ruobilin-v$remote.apk")
+        val expect = data.optLong("size", 0L)
+        if (apk.exists() && apk.length() > 0L && (expect <= 0L || apk.length() == expect)) {
+            busy = false
+            activity.runOnUiThread { if (!activity.isFinishing) askInstall(activity, apk, remote) }
+            return
+        }
+        if (manual) activity.runOnUiThread { toast(activity, "发现新版本 v$remote，正在下载…") }
+        val dl = data.optString("download").ifBlank { "/api/app-download?tag=v$remote" }
+        try {
+            val c = URL(base + dl).openConnection() as HttpURLConnection
+            c.connectTimeout = 8000
+            c.readTimeout = 60000
+            c.setRequestProperty("X-RB-Token", token)
+            if (c.responseCode != 200) throw IllegalStateException("HTTP " + c.responseCode)
+            apk.parentFile?.mkdirs()
+            val tmp = File(apk.parentFile, apk.name + ".part")
+            c.inputStream.use { input -> FileOutputStream(tmp).use { out -> input.copyTo(out) } }
+            c.disconnect()
+            if (tmp.length() <= 0L) {
+                tmp.delete()
+                throw IllegalStateException("安装包为空")
             }
-            if (!newer(remote, cur)) {
-                busy = false
-                if (manual) activity.runOnUiThread { toast(activity, "已是最新版本 v$cur") }
-                return
+            if (apk.exists()) apk.delete()
+            if (!tmp.renameTo(apk)) throw IllegalStateException("保存安装包失败")
+            // 校验：确实是本 App 的安装包，且版本确实比当前新
+            @Suppress("DEPRECATION")
+            val pi = appCtx.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+            val okPkg = pi != null && pi.packageName == appCtx.packageName
+            val okVer = pi != null && newer(pi.versionName ?: "", cur)
+            if (!okPkg || !okVer) {
+                apk.delete()
+                throw IllegalStateException("安装包校验未通过")
             }
-            val apk = File(File(appCtx.cacheDir, "updates"), "ruobilin-v$remote.apk")
-            val expect = data.optLong("size", 0L)
-            if (apk.exists() && apk.length() > 0L && (expect <= 0L || apk.length() == expect)) {
-                busy = false
-                activity.runOnUiThread { if (!activity.isFinishing) askInstall(activity, apk, remote) }
-                return
+            busy = false
+            activity.runOnUiThread {
+                if (!activity.isFinishing) askInstall(activity, apk, remote)
             }
-            if (manual) activity.runOnUiThread { toast(activity, "发现新版本 v$remote，正在下载…") }
-            val dl = data.optString("download").ifBlank { "/api/app-download?tag=v$remote" }
-            try {
-                val c = URL(base + dl).openConnection() as HttpURLConnection
-                c.connectTimeout = 8000
-                c.readTimeout = 60000
-                c.setRequestProperty("X-RB-Token", token)
-                if (c.responseCode != 200) throw IllegalStateException("HTTP " + c.responseCode)
-                apk.parentFile?.mkdirs()
-                val tmp = File(apk.parentFile, apk.name + ".part")
-                c.inputStream.use { input -> FileOutputStream(tmp).use { out -> input.copyTo(out) } }
-                c.disconnect()
-                if (tmp.length() <= 0L) {
-                    tmp.delete()
-                    throw IllegalStateException("安装包为空")
-                }
-                if (apk.exists()) apk.delete()
-                if (!tmp.renameTo(apk)) throw IllegalStateException("保存安装包失败")
-                // 校验：确实是本 App 的安装包，且版本确实比当前新
-                @Suppress("DEPRECATION")
-                val pi = appCtx.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
-                val okPkg = pi != null && pi.packageName == appCtx.packageName
-                val okVer = pi != null && newer(pi.versionName ?: "", cur)
-                if (!okPkg || !okVer) {
-                    apk.delete()
-                    throw IllegalStateException("安装包校验未通过")
-                }
-                busy = false
-                activity.runOnUiThread {
-                    if (!activity.isFinishing) askInstall(activity, apk, remote)
-                }
-            } catch (e: Exception) {
-                busy = false
-                activity.runOnUiThread { if (manual) toast(activity, "下载新版本失败：" + (e.message ?: "")) }
-            }
-        }.start()
+        } catch (e: Exception) {
+            busy = false
+            activity.runOnUiThread { if (manual) toast(activity, "下载新版本失败：" + (e.message ?: "")) }
+        }
     }
 
     private fun askInstall(activity: Activity, apk: File, remote: String) {
