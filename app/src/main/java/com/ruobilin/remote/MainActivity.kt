@@ -235,7 +235,41 @@ class MainActivity : Activity() {
         setPcOnline(true)
         applyOnlineState()
         syncMiConfig(base)
+        syncAijiaCred(base)
         UpdateManager.check(this, base, makeToken(), false)
+    }
+
+    /**
+     * 移动插座自同步：从电脑端 /api/aijia-cred 拉取移动爱家登录凭据并写入 App（手机直连和家亲云用）。
+     * 凭据有变化才覆盖，写入后通知网页刷新插座状态；同步过一次后电脑关机也能控制移动插座。
+     */
+    private fun syncAijiaCred(base: String) {
+        val token = makeToken()
+        Thread {
+            var conn: HttpURLConnection? = null
+            try {
+                val c = (URL(base + "/api/aijia-cred").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4000
+                    readTimeout = 6000
+                    setRequestProperty("X-RB-Token", token)
+                }
+                conn = c
+                if (c.responseCode == 200) {
+                    val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    val cfg = j.optJSONObject("config")
+                    if (j.optBoolean("ok") && cfg != null && AijiaBridge.applyRemoteCred(this, cfg)) {
+                        mainHandler.post {
+                            if (!destroyed) webView.evaluateJavascript(
+                                "window.__rbAijiaSynced&&window.__rbAijiaSynced()", null
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+            } finally {
+                conn?.disconnect()
+            }
+        }.start()
     }
 
     /**
@@ -538,6 +572,34 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun miCardRestart(): String {
             Thread { MiCloudBridge.restart(this@MainActivity) }.start()
+            return ""
+        }
+
+        /** 移动插座：App 直连和家亲云查询状态（电脑关机也能用），完成后回调网页 window.__rbAijiaState(json)。 */
+        @JavascriptInterface
+        fun aijiaRefresh(): String {
+            Thread {
+                val res = AijiaBridge.refresh(this@MainActivity)
+                mainHandler.post {
+                    if (!destroyed) webView.evaluateJavascript(
+                        "window.__rbAijiaState&&window.__rbAijiaState(" + JSONObject.quote(res.toString()) + ")", null
+                    )
+                }
+            }.start()
+            return ""
+        }
+
+        /** 移动插座：App 直连和家亲云开关，完成后回调网页 window.__rbAijiaSetResult(json)。 */
+        @JavascriptInterface
+        fun aijiaSet(on: Boolean): String {
+            Thread {
+                val res = AijiaBridge.setPower(this@MainActivity, on)
+                mainHandler.post {
+                    if (!destroyed) webView.evaluateJavascript(
+                        "window.__rbAijiaSetResult&&window.__rbAijiaSetResult(" + JSONObject.quote(res.toString()) + ")", null
+                    )
+                }
+            }.start()
             return ""
         }
 

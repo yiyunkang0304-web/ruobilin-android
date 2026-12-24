@@ -1519,9 +1519,14 @@
   window.__rbMiSynced = function () { refreshMiUI(); };
 
   // ===== 移动插座（移动爱家 / 和家亲 WiFi 智能插座，原名飞利浦插座） =====
+  // App 内优先走安卓原生桥直连和家亲云（电脑关机也能控制）；电脑浏览器打开、或 App 还没同步到登录凭据时走电脑端 /api/plug
+  function aijiaBridgeOn() {
+    return !!(window.AndroidBridge && typeof AndroidBridge.aijiaRefresh === 'function');
+  }
   const plugBtn = $('#plug-btn');
   let plugState = null;
   let plugBusy = false;
+  let plugViaBridge = false;   // 最近一次状态是否来自 App 原生桥（决定点开关时走哪条路）
   function renderPlug(p, err) {
     if (p) {
       plugState = p;
@@ -1532,23 +1537,63 @@
       plugBtn.classList.remove('busy');
       return;
     }
+    plugState = null;
     plugBtn.classList.remove('on', 'busy');
     $('#plug-name').textContent = '移动插座';
     $('#plug-sub').textContent = (err && /未登录|尚未初始化/.test(err))
-      ? '未绑定 · 点此登录移动爱家' : (err ? ('暂不可用 · ' + err) : '正在读取状态…');
+      ? '未绑定 · 点此登录移动爱家'
+      : (err ? (/·/.test(err) ? err : ('暂不可用 · ' + err)) : '正在读取状态…');
   }
-  async function refreshPlug(silent) {
-    if (plugBusy) return;
-    try {
-      const j = await apiFetch('/api/plug', { cache: 'no-store' }).then(r => r.json());
-      if (j.ok && j.plug) renderPlug(j.plug);
+  function pcPlugRefresh(silent) {
+    return apiFetch('/api/plug', { cache: 'no-store' }).then(r => r.json()).then(j => {
+      if (j.ok && j.plug) { plugViaBridge = false; renderPlug(j.plug); }
       else renderPlug(null, j.error || '未连接');
-    } catch (e) { if (!silent) renderPlug(null, '服务未就绪'); }
+    }).catch(e => { if (!silent) renderPlug(null, '服务未就绪'); });
   }
+  function refreshPlug(silent) {
+    if (plugBusy) return;
+    if (aijiaBridgeOn()) {
+      try { AndroidBridge.aijiaRefresh(); return; } catch (e) {}
+    }
+    pcPlugRefresh(silent);
+  }
+  // 安卓原生桥回调：查询结果
+  window.__rbAijiaState = function (raw) {
+    let j = null;
+    try { j = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) {}
+    if (j && j.ok && j.plug) { plugViaBridge = true; plugBusy = false; renderPlug(j.plug); return; }
+    if (j && j.needSync && pcOnline()) { plugBusy = false; pcPlugRefresh(true); return; }
+    plugViaBridge = false;
+    let err = (j && j.error) || '暂不可用';
+    if (j && j.needSync) err = '未同步 · 电脑在线时自动同步';
+    else if (/过期/.test(err)) err = '登录已过期 · 电脑在线自动续期';
+    renderPlug(null, err);
+  };
+  // 安卓原生桥回调：开关结果
+  window.__rbAijiaSetResult = function (raw) {
+    let j = null;
+    try { j = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) {}
+    plugBusy = false;
+    if (j && j.ok && j.plug) {
+      plugViaBridge = true;
+      renderPlug(j.plug);
+      toast(j.plug.on ? '移动插座已开启' : '移动插座已关闭');
+    } else {
+      toast('移动插座控制失败：' + ((j && j.error) || '未知错误'));
+      refreshPlug(true);
+    }
+    refreshPlugstat(true);
+  };
+  // 安卓壳从电脑端同步到移动爱家登录凭据后回调：立即改用原生桥刷新
+  window.__rbAijiaSynced = function () { plugBusy = false; refreshPlug(true); };
   plugBtn.addEventListener('click', async () => {
     if (plugBusy) return;
+    const bridge = aijiaBridgeOn();
     if (!plugState) {
-      if (window.AndroidBridge && !pcOnline()) { toast('电脑已离线，开机后再绑定移动插座'); return; }
+      if (window.AndroidBridge && !pcOnline()) {
+        toast('移动插座还没同步登录：电脑在线时 App 会自动同步，无需操作');
+        return;
+      }
       // 跳转移动爱家短信绑定页（PIN 会话已复用，无需再输密码）
       window.location.href = api('/aijia');
       return;
@@ -1557,6 +1602,10 @@
     plugBtn.classList.add('busy');
     const want = !plugState.on;
     renderPlug(Object.assign({}, plugState, { on: want }));
+    if (bridge && plugViaBridge) {
+      try { AndroidBridge.aijiaSet(want); } catch (e) { plugBusy = false; toast('插座调用失败：' + (e.message || e)); refreshPlug(true); }
+      return;   // 结果由 __rbAijiaSetResult 回调渲染
+    }
     try {
       const j = await post('/api/plug', { on: want });
       if (j.ok && j.plug) { renderPlug(j.plug); toast(want ? '移动插座已开启' : '移动插座已关闭'); }
@@ -2537,7 +2586,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '2.1' };
+  const RB_VER = { version: '2.2' };
   (function renderVersion() {
     let appVer = '';
     try {
