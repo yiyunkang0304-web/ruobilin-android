@@ -83,7 +83,6 @@ class MainActivity : Activity() {
     private lateinit var errorView: View
     private lateinit var errorDetail: TextView
     private lateinit var errorInput: EditText
-    private lateinit var errorHint: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -317,32 +316,6 @@ class MainActivity : Activity() {
         )
         box.addView(
             TextView(this).apply {
-                text = getString(R.string.btn_wake)
-                setTextColor(Color.WHITE)
-                textSize = 16f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                background = roundedBg(Color.parseColor("#34c759"), 14)
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { wakeAndRetry() }
-            },
-            lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10)
-        )
-        errorHint = TextView(this).apply {
-            text = getString(R.string.wake_hint)
-            setTextColor(subColor)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.3f)
-        }
-        box.addView(
-            errorHint,
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 6)
-        )
-        box.addView(
-            TextView(this).apply {
                 text = getString(R.string.btn_auto)
                 setTextColor(accentColor)
                 textSize = 15f
@@ -390,12 +363,6 @@ class MainActivity : Activity() {
 
     private fun showError(tried: String) {
         errorDetail.text = getString(R.string.error_detail, tried)
-        val hasCard = MiCloudBridge.getConfig(this) != null
-        errorHint.text = if (hasCard) {
-            "已绑定米家开机卡：点下方「唤醒电脑」家里/外地均可开机；未绑定时走同 WiFi 唤醒包"
-        } else {
-            getString(R.string.wake_hint)
-        }
         loadingView.visibility = View.GONE
         webView.visibility = View.INVISIBLE
         errorView.visibility = View.VISIBLE
