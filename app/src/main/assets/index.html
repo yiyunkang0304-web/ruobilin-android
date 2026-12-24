@@ -162,7 +162,7 @@
 
   /* 开机统计 */
   .boot-card { padding: 0 16px 0; }
-  .bh-panel { position: relative; overflow: hidden; margin: 0 -16px; padding: 15px 16px 13px; background: linear-gradient(180deg, rgba(96, 94, 232, .135) 0%, rgba(96, 94, 232, .07) 52%, rgba(96, 94, 232, 0) 100%); }
+  .bh-panel { position: relative; overflow: hidden; margin: 0 -16px; padding: 15px 16px 15px; background: linear-gradient(180deg, rgba(96, 94, 232, .135) 0%, rgba(96, 94, 232, .07) 52%, rgba(96, 94, 232, 0) 100%); }
   .bh-panel::after { content: ''; position: absolute; right: -40px; top: -60px; width: 190px; height: 150px; border-radius: 50%; background: radial-gradient(circle, rgba(110, 108, 245, .18) 0%, rgba(110, 108, 245, 0) 70%); pointer-events: none; }
   .bh-row { position: relative; z-index: 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
   .bh-k { font-size: 11px; font-weight: 700; letter-spacing: .04em; line-height: 1.2; color: #6b6ab6; }
@@ -171,9 +171,6 @@
   .bh-v.sm { font-size: 17.5px; letter-spacing: -.35px; }
   .bh-v.none { font-size: 15px; font-weight: 700; letter-spacing: 0; color: #6b6ab6; }
   .bh-col.r { text-align: right; }
-  .bh-foot { position: relative; z-index: 1; display: flex; align-items: baseline; gap: 6px; margin-top: 11px; padding-top: 9px; border-top: 1px solid rgba(96, 94, 232, .15); font-size: 11.5px; font-weight: 500; line-height: 1.2; color: #8382b8; white-space: nowrap; }
-  .bh-foot b { font-weight: 700; color: #3f3e88; font-variant-numeric: tabular-nums; }
-  .bh-foot .pfx { margin-right: 4px; font-weight: 500; color: #8382b8; }
   .boot-grid { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -16px; padding: 0 8px; border-top: 1px solid var(--sep); }
   .boot-cell { padding: 11px 2px 11px; text-align: center; min-width: 0; }
   .boot-cell + .boot-cell { border-left: 1px solid var(--sep); }
@@ -787,7 +784,6 @@
             <div class="bh-v sm" id="bh-dur">--</div>
           </div>
         </div>
-        <div class="bh-foot" id="bh-prev">上次开机 <b>--</b></div>
       </div>
       <div class="boot-grid">
         <div class="boot-cell"><div class="bc-k">今日</div><div class="bc-v" id="boot-today">--</div><div class="bc-kwh" id="boot-today-kwh">--</div><div class="bc-s" id="boot-today-sub">--</div></div>
@@ -1890,20 +1886,13 @@
     return '<span class="pfx">' + esc(txt.slice(0, k)) + '</span>' + esc(txt.slice(k + 1));
   }
   function applyBootHead(b) {
-    const cur = $('#bh-current'), prev = $('#bh-prev');
+    const cur = $('#bh-current');
     if (b.boot_current) {
       cur.classList.remove('none');
       cur.innerHTML = fmtBootShortHtml(b.boot_current);
-      if (b.boot_previous) {
-        prev.style.display = '';
-        prev.innerHTML = '上次开机 <b>' + fmtBootShortHtml(b.boot_previous) + '</b>';
-      } else {
-        prev.style.display = 'none';
-      }
     } else {
       cur.classList.add('none');
       cur.textContent = '暂无记录';
-      prev.style.display = 'none';
     }
   }
   function fmtBootSub(n, sec) {
@@ -2662,7 +2651,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.1' };
+  const RB_VER = { version: '3.2' };
   (function renderVersion() {
     let appVer = '';
     try {
