@@ -82,7 +82,7 @@ class MainActivity : Activity() {
     private lateinit var errorView: View
     private lateinit var errorDetail: TextView
     private lateinit var errorInput: EditText
-    private lateinit var powerPill: TextView
+    private lateinit var errorPowerBtn: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -240,6 +240,43 @@ class MainActivity : Activity() {
             },
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 18)
         )
+        // ---------- 电源控制：关机状态下显示绿色「开机」（与网页里红色「关机」组成同一按钮双状态） ----------
+        box.addView(
+            TextView(this).apply {
+                text = "电源控制"
+                setTextColor(subColor)
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+            },
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 4)
+        )
+        errorPowerBtn = TextView(this).apply {
+            text = "开机"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = roundedBg(Color.parseColor("#34c759"), 16)
+            setPadding(dp(28), dp(13), dp(28), dp(13))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { wakeAndRetry() }
+        }
+        box.addView(
+            errorPowerBtn,
+            lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 8)
+        )
+        box.addView(
+            TextView(this).apply {
+                text = "按一下米家插座电源键，远程唤醒电脑"
+                setTextColor(subColor)
+                textSize = 11.5f
+                gravity = Gravity.CENTER
+            },
+            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 6)
+        )
+
         errorDetail = TextView(this).apply {
             setTextColor(subColor)
             textSize = 13f
@@ -326,55 +363,13 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
-        // ---------- 固定电源胶囊：开机红色「关机」/ 关机绿色「开机」 ----------
-        powerPill = TextView(this).apply {
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(dp(18), dp(9), dp(18), dp(9))
-            isClickable = true
-            isFocusable = true
-            elevation = dp(4).toFloat()
-            setOnClickListener {
-                if (pcOnline) powerOffByBest() else wakeAndRetry()
-            }
-        }
-        root.addView(
-            powerPill,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END
-            ).apply { topMargin = dp(10); rightMargin = dp(14) }
-        )
-        updatePowerPill(pcOnline)
-
         setContentView(root)
     }
 
-    /** 切换电源胶囊外观并记住状态，避免探测期间颜色来回闪。 */
-    private fun updatePowerPill(online: Boolean) {
+    /** 记住电脑在线状态：网页「电源控制」用它决定红色「关机」/绿色「开机」。 */
+    private fun setPcOnline(online: Boolean) {
         pcOnline = online
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_ONLINE, online).apply()
-        powerPill.background = roundedBg(if (online) Color.parseColor("#ff3b30") else Color.parseColor("#34c759"), 20)
-        powerPill.text = if (online) "关机" else "开机"
-    }
-
-    /** 关机：已绑定开机卡时由手机直发米家云，否则调用网页正常关机；随后等电脑真正离线并切换为绿色「开机」。 */
-    private fun powerOffByBest() {
-        if (MiCloudBridge.getConfig(this) != null) {
-            Thread {
-                val msg = MiCloudBridge.power(this, false)
-                mainHandler.post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
-                if (!msg.contains("失败") && !msg.contains("未响应") && !msg.contains("频繁")) waitForOffline()
-            }.start()
-        } else {
-            if (webView.visibility == View.VISIBLE) {
-                webView.evaluateJavascript("window.__rbAct && window.__rbAct('shutdown')", null)
-            }
-            Thread { waitForOffline() }.start()
-        }
     }
 
     /** 关机指令发出后轮询服务，确认断开就把电源胶囊切成绿色「开机」。 */
@@ -406,7 +401,7 @@ class MainActivity : Activity() {
         webView.visibility = View.VISIBLE
         swipe.isEnabled = true
         swipe.isRefreshing = false
-        updatePowerPill(true)
+        setPcOnline(true)
     }
 
     private fun showError(tried: String) {
@@ -416,7 +411,7 @@ class MainActivity : Activity() {
         errorView.visibility = View.VISIBLE
         swipe.isEnabled = false
         swipe.isRefreshing = false
-        updatePowerPill(false)
+        setPcOnline(false)
     }
 
     /** 依次探测：已保存地址（如有）→ 局域网 → Tailscale；任一通则加载，全失败显示错误页。 */
@@ -663,6 +658,24 @@ class MainActivity : Activity() {
                 put("bound", cfg != null)
                 put("did", cfg?.optString("did") ?: "")
             }.toString()
+        }
+
+        /** 网页电源控制按钮据此决定显示红色「关机」还是绿色「开机」。 */
+        @JavascriptInterface
+        fun pcOnline(): Boolean = pcOnline
+
+        /** 网页发出关机指令后调用：轮询确认电脑离线，自动切到错误页的绿色「开机」。 */
+        @JavascriptInterface
+        fun notifyPowerOff(): String {
+            Thread { waitForOffline() }.start()
+            return "正在等待电脑关闭…"
+        }
+
+        /** 网页侧绿色「开机」按钮：走米家插座 / 开机卡并等待上线。 */
+        @JavascriptInterface
+        fun powerWake(): String {
+            wakeAndRetry()
+            return "正在唤醒电脑…"
         }
 
         @JavascriptInterface

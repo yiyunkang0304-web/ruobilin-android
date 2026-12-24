@@ -5,7 +5,7 @@
     <string name="loading_sub">请确保电脑已开机，且「若比邻」服务正在运行</string>
     <string name="error_title">暂时连不上电脑</string>
     <string name="error_detail">已尝试：\n%1$s</string>
-    <string name="error_tip">在家请连电脑所在的 WiFi；出门请先打开 Tailscale。电脑关机时点右上角绿色「开机」按钮即可远程开机。</string>
+    <string name="error_tip">在家请连电脑所在的 WiFi；出门请先打开 Tailscale。电脑关机时点上方绿色「开机」按钮即可远程开机。</string>
     <string name="error_addr_hint">例如 http://192.168.1.3:8000</string>
     <string name="btn_connect">保存并连接</string>
     <string name="btn_auto">重新自动探测</string>

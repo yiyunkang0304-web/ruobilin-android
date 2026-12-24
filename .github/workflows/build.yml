@@ -43,30 +43,31 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v1.6.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v1.7.apk
           ls -lh dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruobilin-debug-apk
-          path: dist/ruobilin-v1.6.apk
+          path: dist/ruobilin-v1.7.apk
           if-no-files-found: error
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6
-          name: 若比邻 v1.6（安卓安装包）
+          tag_name: v1.7
+          name: 若比邻 v1.7（安卓安装包）
           body: |
             若比邻·远程控制 安卓 App（WebView 套壳，debug 签名，可直接安装）
 
             - 默认自动探测地址：http://192.168.1.3:8000（局域网）→ http://100.106.93.122:8000（Tailscale）
             - 首次打开输入访问密码登录，登录一次后记住
             - 下拉刷新；截图支持全屏查看、缩放并保存到手机相册
-            - v1.6 新增：右上角固定电源胶囊，电脑开机显示红色「关机」、关机显示绿色「开机」，同一个按钮双状态；已绑定米家开机卡时走米家云，未绑定走系统关机 / 局域网 WoL
-            - v1.6 移除：桌面长按图标的「截屏 / 睡眠 / 唤醒」快捷方式全部取消
-            - v1.6 米家开机卡：设备页导入一次配置码后，右上角电源键与「重启」均由手机直发小米云，电脑关机时也能开机，家里与外地均可；凭据仅存手机 App 私有目录
-            - 安装包：ruobilin-v1.6.apk（下载后点开安装，允许未知来源即可）
-          files: dist/ruobilin-v1.6.apk
+            - v1.7 开关机键移入「电源控制」：开机红色「关机」、关机绿色「开机」同一个按钮双状态；不再悬浮在右上角
+            - v1.7 快捷操作：移动插座（显示状态与实时功率）+ 米家插座（米家云通断器，插在电脑上）
+            - v1.7 统计页新增「移动插座用电」：通电时长、电量与电费统计
+            - 米家开机卡配置码仅在设备页导入一次，凭据只存手机 App 私有目录
+            - 安装包：ruobilin-v1.7.apk（下载后点开安装，允许未知来源即可）
+          files: dist/ruobilin-v1.7.apk
           make_latest: true
