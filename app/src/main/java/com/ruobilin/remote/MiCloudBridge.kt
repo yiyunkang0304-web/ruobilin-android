@@ -194,12 +194,8 @@ object MiCloudBridge {
                 lastPowerAt = 0L
                 return "开机卡指令失败（code=${res.optInt("code")} ${res.optString("message")}）"
             }
-            val item = res.optJSONArray("result")?.optJSONObject(0)
-            val code = item?.optInt("code", 0) ?: 0
-            if (code != 0) {
-                lastPowerAt = 0L
-                return "开机卡未响应（code=$code），请检查网关与设备在线"
-            }
+            // 实测 result.code（如 1）并不代表指令未生效：开机卡点一下即可稳定开关机，
+            // 因此不再据此判定「未响应」，请求成功即视为已发出，结果由电脑上线/离线的自动探测确认。
             if (on) "已通过米家开机卡发出开机指令，正在等电脑上线…"
             else "已通过米家开机卡发出关机指令"
         } catch (e: Exception) {
@@ -213,10 +209,10 @@ object MiCloudBridge {
     fun restart(ctx: Context): String {
         if (getConfig(ctx) == null) return "尚未配置米家开机卡，请先在「设备」页绑定"
         val off = power(ctx, false)
-        if (off.contains("失败") || off.contains("未响应") || off.contains("频繁")) return off
+        if (off.contains("失败") || off.contains("频繁") || off.contains("尚未")) return off
         try { Thread.sleep(8500L) } catch (_: InterruptedException) { return "重启已中断" }
         val on = power(ctx, true)
-        return if (on.contains("失败") || on.contains("未响应")) "已关机，但开机指令失败：$on"
+        return if (on.contains("失败")) "已关机，但开机指令失败：$on"
         else "已通过米家开机卡发出重启指令（关机后重新开机）"
     }
 

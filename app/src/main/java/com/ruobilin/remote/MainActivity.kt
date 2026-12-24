@@ -305,11 +305,8 @@ class MainActivity : Activity() {
         showLoading()
         val seq = ++probeSeq
         Thread {
-            val msg = wakeByBest()
-            mainHandler.post {
-                if (destroyed || probeSeq != seq) return@post
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-            }
+            // 米家开机卡实测稳定，唤醒结果不再弹 Toast 通知，直接靠加载动画与自动探测反馈
+            wakeByBest()
             for (i in 0 until WAKE_RETRY_TIMES) {
                 if (destroyed || probeSeq != seq) return@Thread
                 if (i > 0) Thread.sleep(WAKE_RETRY_MS)
@@ -451,11 +448,8 @@ class MainActivity : Activity() {
         /** 供网页调用（仅在本 App 内可用）：优先走米家开机卡，未绑定则在同一 WiFi 发魔术封包。 */
         @JavascriptInterface
         fun wakePc(): String {
-            Thread {
-                val msg = wakeByBest()
-                mainHandler.post { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show() }
-            }.start()
-            return "正在发送开机指令…"
+            Thread { wakeByBest() }.start()
+            return ""
         }
 
         @JavascriptInterface
@@ -471,7 +465,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun pcOnline(): Boolean = pcOnline
 
-        /** 网页发出关机指令后调用：轮询确认电脑离线，自动切到错误页的绿色「开机」。 */
+        /** 网页发出关机指令后调用：轮询确认电脑离线，把网页电源按钮切为绿色「开机」。 */
         @JavascriptInterface
         fun notifyPowerOff(): String {
             Thread { waitForOffline() }.start()
@@ -482,7 +476,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun powerWake(): String {
             wakeAndRetry()
-            return "正在唤醒电脑…"
+            return ""
         }
 
         @JavascriptInterface
@@ -501,20 +495,14 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun miCardPower(on: Boolean): String {
-            Thread {
-                val msg = MiCloudBridge.power(this@MainActivity, on)
-                mainHandler.post { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show() }
-            }.start()
-            return if (on) "正在通过开机卡开机…" else "正在通过开机卡关机…"
+            Thread { MiCloudBridge.power(this@MainActivity, on) }.start()
+            return ""
         }
 
         @JavascriptInterface
         fun miCardRestart(): String {
-            Thread {
-                val msg = MiCloudBridge.restart(this@MainActivity)
-                mainHandler.post { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show() }
-            }.start()
-            return "正在通过开机卡重启…"
+            Thread { MiCloudBridge.restart(this@MainActivity) }.start()
+            return ""
         }
 
         /** 设备页底部版本信息：当前安装包的真实版本名（如 1.8）。 */
