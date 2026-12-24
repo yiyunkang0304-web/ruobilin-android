@@ -194,15 +194,27 @@
   .plugstat-main { flex: 1; min-width: 0; }
   .plugstat-k { font-size: 11.5px; font-weight: 600; color: var(--sub); line-height: 1.2; }
   .plugstat-v { font-size: 16px; font-weight: 700; letter-spacing: -.2px; margin-top: 2px; line-height: 1.2; }
-  .plugstat-s { font-size: 11.5px; color: var(--sub); margin-top: 2px; line-height: 1.2; font-variant-numeric: tabular-nums; min-height: 14px; }
-  .plugstat-grid { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--sep); }
-  .plugstat-bars { border-top: 1px solid var(--sep); padding: 10px 0 4px; }
-  .psb-head { font-size: 11.5px; font-weight: 600; color: var(--sub); margin: 0 0 8px; }
-  .psb-row { display: flex; align-items: center; gap: 9px; padding: 5px 0; font-variant-numeric: tabular-nums; }
-  .psb-d { width: 44px; flex: none; font-size: 11px; font-weight: 600; color: var(--sub); }
-  .psb-bar { flex: 1; height: 7px; border-radius: 99px; background: #f0f0f5; overflow: hidden; }
-  .psb-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ffcc66, #ff9f0a); }
-  .psb-v { width: 92px; flex: none; text-align: right; font-size: 11px; font-weight: 600; color: #48484a; white-space: nowrap; }
+  .plugstat-pw { flex: none; text-align: right; font-size: 11px; font-weight: 600; color: var(--sub); line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .plugstat-pw b { display: block; margin-top: 2px; font-size: 14.5px; font-weight: 700; color: var(--text); letter-spacing: -.2px; white-space: nowrap; }
+  .plugstat-list { border-top: 1px solid var(--sep); }
+  .psl-row { display: flex; align-items: baseline; gap: 8px; padding: 11px 0; font-variant-numeric: tabular-nums; }
+  .psl-row + .psl-row { border-top: 1px solid rgba(60, 60, 67, .07); }
+  .psl-k { width: 30px; flex: none; font-size: 12px; font-weight: 600; color: var(--sub); }
+  .psl-d { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; letter-spacing: -.2px; white-space: nowrap; }
+  .psl-c { flex: none; font-size: 11.5px; font-weight: 500; color: var(--sub); white-space: nowrap; }
+  .plugstat-week { border-top: 1px solid var(--sep); padding: 12px 0 4px; }
+  .psw-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .psw-title { font-size: 11.5px; font-weight: 600; color: var(--sub); }
+  .psw-sum { font-size: 11.5px; font-weight: 600; color: #b86200; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .psw-chart { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 64px; align-items: end; }
+  .psw-col { height: 100%; display: flex; align-items: flex-end; }
+  .psw-col i { display: block; width: 100%; border-radius: 7px 7px 5px 5px; background: linear-gradient(180deg, #ffd98a, #ffb340); min-height: 4px; }
+  .psw-col.zero i { background: #e8ebf0; }
+  .psw-col.today i { background: linear-gradient(180deg, #ffc247, #ff8f0a); }
+  .psw-col.today.zero i { background: #e3e6ec; }
+  .psw-axis { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 7px; padding-bottom: 4px; }
+  .psw-axis span { text-align: center; font-size: 10.5px; font-weight: 500; color: var(--sub2); font-variant-numeric: tabular-nums; }
+  .psw-axis span.on { color: var(--text); font-weight: 700; }
   .plugstat-foot { padding: 9px 0 10px; margin-top: 8px; border-top: 1px solid var(--sep); font-size: 11px; color: var(--sub2); line-height: 1.5; }
 
   /* 电源控制里的双状态开关机键与重启/睡眠/休眠/锁屏同款：开机红色「关机」/ 关机绿色「开机」 */
@@ -792,15 +804,19 @@
         <div class="plugstat-main">
           <div class="plugstat-k">当前状态</div>
           <div class="plugstat-v" id="plugstat-live">--</div>
-          <div class="plugstat-s" id="plugstat-pw">&nbsp;</div>
         </div>
+        <div class="plugstat-pw"><span>实时功率</span><b id="plugstat-pw">-- W</b></div>
       </div>
-      <div class="plugstat-grid">
-        <div class="boot-cell"><div class="bc-k">今日</div><div class="bc-v" id="plug-today-sec">--</div><div class="bc-s" id="plug-today-cost">--</div></div>
-        <div class="boot-cell"><div class="bc-k">本月</div><div class="bc-v" id="plug-month-sec">--</div><div class="bc-s" id="plug-month-cost">--</div></div>
-        <div class="boot-cell"><div class="bc-k">今年</div><div class="bc-v" id="plug-year-sec">--</div><div class="bc-s" id="plug-year-cost">--</div></div>
+      <div class="plugstat-list">
+        <div class="psl-row"><span class="psl-k">今日</span><span class="psl-d" id="plug-today-sec">--</span><span class="psl-c" id="plug-today-cost">--</span></div>
+        <div class="psl-row"><span class="psl-k">本月</span><span class="psl-d" id="plug-month-sec">--</span><span class="psl-c" id="plug-month-cost">--</span></div>
+        <div class="psl-row"><span class="psl-k">今年</span><span class="psl-d" id="plug-year-sec">--</span><span class="psl-c" id="plug-year-cost">--</span></div>
       </div>
-      <div class="plugstat-bars" id="plugstat-bars"></div>
+      <div class="plugstat-week">
+        <div class="psw-head"><span class="psw-title">最近 7 天通电时长</span><span class="psw-sum" id="plug-week-sum">&nbsp;</span></div>
+        <div class="psw-chart" id="plugstat-bars"></div>
+        <div class="psw-axis" id="plugstat-axis"></div>
+      </div>
       <div class="plugstat-foot">每 20 秒采样插座通电状态与实时功率；电费 = 用电量 × 电价（当前 <span id="plugstat-price">0.60</span> 元/度），与开机统计共用同一电价。</div>
     </div>
   </section>
@@ -1042,6 +1058,12 @@
     } catch (e) { return ''; }
   })();
   function api(u) { return apiBase ? (apiBase + u) : u; }
+  // <img> 无法带自定义请求头：把接口令牌拼到 ?k= 上（本地页面跨源加载图标时用）
+  function authImg(u) {
+    const abs = api(u);
+    if (!apiBase || !RB_TOKEN) return abs;
+    return abs + (abs.indexOf('?') >= 0 ? '&' : '?') + 'k=' + RB_TOKEN;
+  }
   function apiFetch(u, opt) {
     opt = Object.assign({}, opt || {});
     const h = Object.assign({}, opt.headers || {});
@@ -2222,14 +2244,16 @@
     const d = plugStatData || {};
     $('#plugstat-price').textContent = bootCfg.price;
     const live = d.live;
-    $('#plugstat-live').textContent = live ? (live.on ? '已开启' : '已关闭') : '--';
-    const pw = (live && live.power !== '' && live.power !== undefined && live.power !== null)
-      ? ('实时功率 ' + live.power + ' W') : (live ? '暂无功率读数' : '等待插座连接…');
-    $('#plugstat-pw').textContent = pw + (live && live.connected === false ? ' · 离线' : '');
+    $('#plugstat-live').textContent = live
+      ? (live.connected === false ? '插座离线' : (live.on ? '已开启' : '已关闭')) : '--';
+    const hasPw = live && live.power !== '' && live.power !== undefined && live.power !== null;
+    $('#plugstat-pw').textContent = hasPw ? (live.power + ' W') : '-- W';
     const setAgg = (k, agg) => {
       const sec = (agg && agg.sec) || 0, kwh = (agg && agg.kwh) || 0;
       $('#plug-' + k + '-sec').textContent = sec >= 60 ? fmtDur(sec, true) : '0分';
-      $('#plug-' + k + '-cost').textContent = '约 ' + costOfKwh(kwh) + (kwh > 0 ? (' · ' + kwh.toFixed(2) + ' 度') : '');
+      $('#plug-' + k + '-cost').textContent = kwh > 0
+        ? ('约 ' + costOfKwh(kwh) + ' · ' + kwh.toFixed(2) + ' 度')
+        : '暂无用电';
     };
     setAgg('today', d.today); setAgg('month', d.month); setAgg('year', d.year);
     const daily = d.daily || {}, now = new Date(), rows = [];
@@ -2238,15 +2262,23 @@
       const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
       const k = dayKeyOf(dt), rec = daily[k] || { sec: 0, kwh: 0 };
       maxSec = Math.max(maxSec, Number(rec.sec || 0));
-      rows.push({ dt: dt, rec: rec });
+      rows.push({ dt: dt, rec: rec, today: i === 0 });
     }
     const bars = rows.map(r => {
       const s = Number(r.rec.sec || 0);
-      return '<div class="psb-row"><span class="psb-d">' + (r.dt.getMonth() + 1) + '/' + r.dt.getDate() + '</span>' +
-        '<span class="psb-bar"><i style="width:' + (maxSec ? Math.round(s / maxSec * 100) : 0) + '%"></i></span>' +
-        '<span class="psb-v">' + (s >= 60 ? esc(fmtDur(s, true)) + ' · ' + costOfKwh(r.rec.kwh) : '—') + '</span></div>';
+      const pct = (maxSec > 0 && s > 0) ? Math.max(4, Math.round(s / maxSec * 100)) : 0;
+      const tip = (r.dt.getMonth() + 1) + '/' + r.dt.getDate() + ' · ' +
+        (s >= 60 ? fmtDur(s, true) + ' · ' + costOfKwh(r.rec.kwh) : (s > 0 ? '不足 1 分钟' : '未通电'));
+      return '<div class="psw-col' + (r.today ? ' today' : '') + (s > 0 ? '' : ' zero') + '" title="' + esc(tip) + '">' +
+        '<i style="height:' + pct + '%"></i></div>';
     }).join('');
-    $('#plugstat-bars').innerHTML = '<div class="psb-head">最近 7 天通电时长 / 电费</div>' + bars;
+    $('#plugstat-bars').innerHTML = bars;
+    $('#plugstat-axis').innerHTML = rows.map(r =>
+      '<span' + (r.today ? ' class="on"' : '') + '>' + (r.dt.getMonth() + 1) + '/' + r.dt.getDate() + '</span>').join('');
+    const t = rows[rows.length - 1], ts = Number((t.rec && t.rec.sec) || 0);
+    $('#plug-week-sum').textContent = ts >= 60
+      ? ('今日 ' + fmtDur(ts, true) + ' · ' + costOfKwh(t.rec.kwh))
+      : (ts > 0 ? '今日不足 1 分钟' : '今日暂无通电');
   }
   async function refreshPlugstat(silent) {
     try {
@@ -2407,7 +2439,7 @@
       const img = document.createElement('img');
       img.alt = '';
       img.loading = 'lazy';
-      img.src = api(a.icon_url);
+      img.src = authImg(a.icon_url);
       img.addEventListener('error', () => { ico.classList.remove('has-img'); ico.textContent = emoji; }, { once: true });
       ico.appendChild(img);
     } else {
@@ -2514,7 +2546,7 @@
     if (p.Icon) {
       const img = document.createElement('img');
       img.alt = '';
-      img.src = api(p.Icon);
+      img.src = authImg(p.Icon);
       img.addEventListener('error', () => emojiIcon(el, name, title), { once: true });
       el.appendChild(img);
     } else {
@@ -2586,7 +2618,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '2.3' };
+  const RB_VER = { version: '2.4' };
   (function renderVersion() {
     let appVer = '';
     try {
