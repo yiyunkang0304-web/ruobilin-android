@@ -9,13 +9,13 @@
     <string name="error_addr_hint">例如 http://192.168.1.3:8000</string>
     <string name="btn_connect">保存并连接</string>
     <string name="btn_auto">重新自动探测</string>
-    <string name="btn_wake">唤醒电脑（发送唤醒包）</string>
-    <string name="wake_hint">需与电脑在同一个 WiFi，唤醒后自动重连；关机唤醒还需 BIOS 关闭 ErP 并开启 Wake on LAN</string>
+    <string name="btn_wake">唤醒电脑（米家开机卡 / 唤醒包）</string>
+    <string name="wake_hint">已绑定米家开机卡时走米家云（家里/外地均可）；未绑定时需与电脑在同一个 WiFi 发唤醒包，唤醒后自动重连</string>
     <string name="error_bad_url">地址格式不对，请检查后重试</string>
     <string name="sc_shot_short">截屏</string>
     <string name="sc_shot_long">截取电脑屏幕</string>
     <string name="sc_sleep_short">睡眠</string>
     <string name="sc_sleep_long">让电脑进入睡眠</string>
     <string name="sc_wake_short">唤醒</string>
-    <string name="sc_wake_long">唤醒电脑（网络唤醒）</string>
+    <string name="sc_wake_long">唤醒电脑（开机卡 / 网络唤醒）</string>
 </resources>

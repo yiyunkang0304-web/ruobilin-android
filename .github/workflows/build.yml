@@ -43,30 +43,29 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v1.3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v1.4.apk
           ls -lh dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruobilin-debug-apk
-          path: dist/ruobilin-v1.3.apk
+          path: dist/ruobilin-v1.4.apk
           if-no-files-found: error
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3
-          name: 若比邻 v1.3（安卓安装包）
+          tag_name: v1.4
+          name: 若比邻 v1.4（安卓安装包）
           body: |
             若比邻·远程控制 安卓 App（WebView 套壳，debug 签名，可直接安装）
 
             - 默认自动探测地址：http://192.168.1.3:8000（局域网）→ http://100.106.93.122:8000（Tailscale）
             - 首次打开输入访问密码登录，登录一次后记住
             - 下拉刷新；长按桌面图标有「截屏 / 睡眠 / 唤醒」快捷方式；截图支持全屏查看、缩放并保存到手机相册
-            - v1.3 修复：唤醒包强制绑定 WiFi 网络发送（解决手机开着 Tailscale 时包发进 VPN 隧道），并按实际网段计算子网广播
-            - v1.2 起：网络唤醒（WoL）。连不上电脑时错误页点「唤醒电脑」，或长按图标选「唤醒」，手机直接发魔术封包，唤醒后自动重连
-            - 唤醒限制：需与电脑在同一个 WiFi；Tailscale 不转发局域网广播，出门在外无法远程唤醒
-            - 安装包：ruobilin-v1.3.apk（下载后点开安装，允许未知来源即可）
-          files: dist/ruobilin-v1.3.apk
+            - v1.4 新增：米家 Mesh PCIe 开机卡直连控制。设备页导入一次配置码后，「关机 / 重启 / 唤醒电脑」均由手机直发小米云，电脑关机时也能用，家里与外地均可；凭据仅存手机 App 私有目录，不进代码、不上传
+            - v1.4 保留：未绑定开机卡时继续使用局域网 WoL 魔术包（强制绑定 WiFi 发送，按实际网段计算广播），作为兜底
+            - 安装包：ruobilin-v1.4.apk（下载后点开安装，允许未知来源即可）
+          files: dist/ruobilin-v1.4.apk
           make_latest: true

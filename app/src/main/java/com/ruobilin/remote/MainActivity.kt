@@ -45,6 +45,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONObject
 
 /**
  * 若比邻·远程控制 —— 单 Activity 全屏 WebView 套壳。
@@ -82,6 +83,7 @@ class MainActivity : Activity() {
     private lateinit var errorView: View
     private lateinit var errorDetail: TextView
     private lateinit var errorInput: EditText
+    private lateinit var errorHint: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -328,14 +330,15 @@ class MainActivity : Activity() {
             },
             lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10)
         )
+        errorHint = TextView(this).apply {
+            text = getString(R.string.wake_hint)
+            setTextColor(subColor)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.3f)
+        }
         box.addView(
-            TextView(this).apply {
-                text = getString(R.string.wake_hint)
-                setTextColor(subColor)
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setLineSpacing(0f, 1.3f)
-            },
+            errorHint,
             lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 6)
         )
         box.addView(
@@ -387,6 +390,12 @@ class MainActivity : Activity() {
 
     private fun showError(tried: String) {
         errorDetail.text = getString(R.string.error_detail, tried)
+        val hasCard = MiCloudBridge.getConfig(this) != null
+        errorHint.text = if (hasCard) {
+            "已绑定米家开机卡：点下方「唤醒电脑」家里/外地均可开机；未绑定时走同 WiFi 唤醒包"
+        } else {
+            getString(R.string.wake_hint)
+        }
         loadingView.visibility = View.GONE
         webView.visibility = View.INVISIBLE
         errorView.visibility = View.VISIBLE
@@ -449,7 +458,7 @@ class MainActivity : Activity() {
         showLoading()
         val seq = ++probeSeq
         Thread {
-            val msg = sendWake()
+            val msg = wakeByBest()
             mainHandler.post {
                 if (destroyed || probeSeq != seq) return@post
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
@@ -571,6 +580,18 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 已绑定开机卡时优先走米家云（家里/外地均可，电脑关机时也能发），否则回退同 WiFi 魔术包。 */
+    private fun wakeByBest(): String {
+        if (MiCloudBridge.getConfig(this) != null) {
+            val r = MiCloudBridge.power(this, true)
+            if (r.contains("操作太频繁")) return r
+            if (!r.contains("失败") && !r.contains("未响应") && !r.contains("尚未")) return r
+            val w = sendWake()
+            return "$r；已同时尝试局域网唤醒：$w"
+        }
+        return sendWake()
+    }
+
     private fun loadTarget(url: String) {
         pageError = false
         showLoading()
@@ -614,14 +635,57 @@ class MainActivity : Activity() {
         imm?.hideSoftInputFromWindow(errorInput.windowToken, 0)
     }
 
-    // ---------- JS 桥：保存截图到相册 / 发送网络唤醒包 ----------
+    // ---------- JS 桥：保存截图 / 开机卡云控制 / 网络唤醒 ----------
     inner class WebBridge {
-        /** 供网页调用（仅在本 App 内可用）：直接发魔术封包，不依赖电脑端服务。 */
+        /** 供网页调用（仅在本 App 内可用）：优先走米家开机卡，未绑定则在同一 WiFi 发魔术封包。 */
         @JavascriptInterface
         fun wakePc(): String {
-            val msg = sendWake()
-            mainHandler.post { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
+            Thread {
+                val msg = wakeByBest()
+                mainHandler.post { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show() }
+            }.start()
+            return "正在发送开机指令…"
+        }
+
+        @JavascriptInterface
+        fun miCardStatus(): String {
+            val cfg = MiCloudBridge.getConfig(this@MainActivity)
+            return JSONObject().apply {
+                put("bound", cfg != null)
+                put("did", cfg?.optString("did") ?: "")
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun setupMiCard(code: String): String {
+            val msg = MiCloudBridge.saveConfig(this@MainActivity, code)
+            mainHandler.post { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show() }
             return msg
+        }
+
+        @JavascriptInterface
+        fun clearMiCard(): String {
+            MiCloudBridge.clearConfig(this@MainActivity)
+            mainHandler.post { Toast.makeText(this@MainActivity, "已解绑米家开机卡，恢复网络唤醒", Toast.LENGTH_SHORT).show() }
+            return "已解绑"
+        }
+
+        @JavascriptInterface
+        fun miCardPower(on: Boolean): String {
+            Thread {
+                val msg = MiCloudBridge.power(this@MainActivity, on)
+                mainHandler.post { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show() }
+            }.start()
+            return if (on) "正在通过开机卡开机…" else "正在通过开机卡关机…"
+        }
+
+        @JavascriptInterface
+        fun miCardRestart(): String {
+            Thread {
+                val msg = MiCloudBridge.restart(this@MainActivity)
+                mainHandler.post { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show() }
+            }.start()
+            return "正在通过开机卡重启…"
         }
 
         @JavascriptInterface
