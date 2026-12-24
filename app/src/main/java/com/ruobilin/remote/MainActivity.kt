@@ -7,7 +7,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.graphics.Typeface
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
@@ -16,8 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -28,9 +25,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import java.io.File
@@ -42,8 +36,10 @@ import org.json.JSONObject
 /**
  * 若比邻·远程控制 —— 单 Activity 全屏 WebView 套壳。
  *
- * 启动流程：探测 已保存地址 -> 局域网 192.168.1.3:8000 -> Tailscale 100.106.93.122:8000
- * 通则加载网页；全不通则停留在加载动画并每隔几秒自动重试，连上后自动进入网页（不显示错误页）。
+ * 启动流程：App 永远先加载内置的本地页面（assets/index.html），打开即主操作界面；
+ * 后台并行探测电脑地址（已保存地址 -> 局域网 192.168.1.3:8000 -> Tailscale 100.106.93.122:8000），
+ * 通了就把地址与令牌交给网页并刷新数据；全不通时主界面原地切为离线态（页头「电脑已离线」、
+ * 电源键变绿色「开机」），每隔几秒自动重试，点「开机」后探测到上线自动整页刷新。
  */
 class MainActivity : Activity() {
 
@@ -62,36 +58,44 @@ class MainActivity : Activity() {
         private const val WAKE_RETRY_MS = 3000L
         private const val WAKE_RETRY_TIMES = 10
         private const val RETRY_DELAY_MS = 3000L
+        /** App 内置的离线主界面（与电脑端 hipc/index.html 同步） */
+        private const val LOCAL_PAGE = "file:///android_asset/index.html"
+        /** 与服务端 AUTH_TOKEN 一致：sha256("hipc-auth:" + PIN) */
+        private const val AUTH_SEED = "hipc-auth:0326"
     }
 
     private val bgColor = Color.parseColor("#f2f2f7")
     private val accentColor = Color.parseColor("#007aff")
-    private val textColor = Color.parseColor("#1c1c1e")
-    private val subColor = Color.parseColor("#8e8e93")
 
     private lateinit var webView: WebView
     private lateinit var swipe: SwipeRefreshLayout
-    private lateinit var loadingView: View
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /** 电脑在线状态：true=红色「关机」，false=绿色「开机」。 */
     private var pcOnline = false
+    /** 电脑接口基址（如 http://192.168.1.3:8000）：网页内所有接口都拼在它后面；离线时保留上次可用地址。 */
+    @Volatile
+    private var apiBase = ""
     /** Android 9 及以下保存截图前等待存储权限的结果。 */
     private var pendingSave: Pair<String, String>? = null
 
     @Volatile
     private var probeSeq = 0
-    private var pageError = false
 
     @Volatile
     private var destroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pcOnline = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_ONLINE, false)
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        // 先用上次连通的地址，网页可在探测完成前就渲染离线态；在线状态以本次探测为准
+        apiBase = prefs.getString(KEY_URL, null)?.trim().orEmpty()
+        pcOnline = false
         setupWindow()
         buildUi()
+        // 秒开主界面：先加载本地页面，再后台探测电脑
+        webView.loadUrl(LOCAL_PAGE)
         startAutoDetect()
     }
 
@@ -106,12 +110,6 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
 
-    private fun dp(v: Int): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
-
-    private fun lp(w: Int, h: Int, top: Int = 0): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) }
-
     @SuppressLint("SetJavaScriptEnabled")
     private fun buildUi() {
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor) }
@@ -119,14 +117,17 @@ class MainActivity : Activity() {
         // ---------- WebView ----------
         webView = WebView(this).apply {
             setBackgroundColor(bgColor)
-            visibility = View.INVISIBLE
+            visibility = View.VISIBLE
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
-            settings.allowFileAccess = false
+            // 本地页面（file:///android_asset/index.html）需要读资产文件，并允许跨源请求电脑接口
+            settings.allowFileAccess = true
             settings.allowContentAccess = false
+            @Suppress("DEPRECATION")
+            settings.allowUniversalAccessFromFileURLs = true
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -143,18 +144,17 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 CookieManager.getInstance().flush()
                 swipe.isRefreshing = false
-                if (!pageError) showWeb()
+                if (url != null && url.startsWith(LOCAL_PAGE)) {
+                    // 本地主界面就绪：隐藏加载层，把当前在线状态同步给网页（离线→在线时网页会自动重载）
+                    showWeb()
+                    applyOnlineState()
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) {
-                    pageError = true
-                    swipe.isRefreshing = false
-                    CookieManager.getInstance().flush()
-                    setPcOnline(false)
-                    // 页面加载失败不显示错误页：回到加载动画，稍后自动重试探测
-                    showLoading()
-                    mainHandler.postDelayed({ if (!destroyed) startAutoDetect() }, 800L)
+                // 主界面是本地资产不会失败；远程子页面（如移动爱家绑定页）加载失败时回到本地主界面
+                if (request.isForMainFrame && !request.url.toString().startsWith("file://")) {
+                    webView.post { if (!destroyed) webView.loadUrl(LOCAL_PAGE) }
                 }
             }
         }
@@ -164,7 +164,10 @@ class MainActivity : Activity() {
             setColorSchemeColors(accentColor)
             setProgressBackgroundColorSchemeColor(Color.WHITE)
             isEnabled = false
-            setOnRefreshListener { webView.reload() }
+            setOnRefreshListener {
+                if (pcOnline) webView.reload()
+                else { swipe.isRefreshing = false; startAutoDetect() }
+            }
         }
         swipe.addView(
             webView,
@@ -172,37 +175,6 @@ class MainActivity : Activity() {
         )
         root.addView(
             swipe,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        )
-
-        // ---------- 加载中 ----------
-        val loading = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        loading.addView(ProgressBar(this), LinearLayout.LayoutParams(dp(36), dp(36)))
-        loading.addView(
-            TextView(this).apply {
-                text = getString(R.string.loading)
-                setTextColor(textColor)
-                textSize = 16f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-            },
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 16)
-        )
-        loading.addView(
-            TextView(this).apply {
-                text = getString(R.string.loading_sub)
-                setTextColor(subColor)
-                textSize = 13f
-                gravity = Gravity.CENTER
-            },
-            lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 8)
-        )
-        loadingView = loading
-        root.addView(
-            loadingView,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
@@ -223,9 +195,8 @@ class MainActivity : Activity() {
             if (!isReachable(DEFAULT_LAN) && !isReachable(DEFAULT_TAILSCALE)) {
                 mainHandler.post {
                     if (destroyed) return@post
-                    setPcOnline(false)
-                    // 保留当前网页，网页里的「电源控制」按钮会变成绿色「开机」，点击仍可远程唤醒
-                    webView.evaluateJavascript("window.__rbPcOnline&&window.__rbPcOnline(false)", null)
+                    // 保留当前主界面，原地切为离线态（绿色「开机」），点击即可远程唤醒
+                    markOffline()
                 }
                 return
             }
@@ -233,27 +204,38 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showLoading() {
-        webView.visibility = View.INVISIBLE
-        loadingView.visibility = View.VISIBLE
-        swipe.isEnabled = false
-        swipe.isRefreshing = false
-    }
-
     private fun showWeb() {
-        loadingView.visibility = View.GONE
         webView.visibility = View.VISIBLE
         swipe.isEnabled = true
         swipe.isRefreshing = false
+    }
+
+    /** 把当前在线状态推给网页：网页据此切换在线/离线界面（离线→在线时自动整页刷新数据）。 */
+    private fun applyOnlineState() {
+        webView.evaluateJavascript(
+            "window.__rbPcOnline&&window.__rbPcOnline(" + pcOnline + ")", null
+        )
+    }
+
+    /** 探测到电脑可达：记住地址并把网页切到在线态。 */
+    private fun onReachable(base: String) {
+        apiBase = base
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_URL, base).apply()
         setPcOnline(true)
+        applyOnlineState()
+    }
+
+    /** 本轮探测全不通：主界面原地切离线态（绿色「开机」），不遮罩、不跳页。 */
+    private fun markOffline() {
+        setPcOnline(false)
+        applyOnlineState()
     }
 
     /**
-     * 依次探测：已保存地址（如有）→ 局域网 → Tailscale；
-     * 全不通就停留在加载动画，每隔 [RETRY_DELAY_MS] 自动重试，直到连上自动进入网页。
+     * 后台循环探测：已保存地址 → 局域网 → Tailscale；任一可达即上线，全不通每隔 [RETRY_DELAY_MS] 自动重试。
+     * 网页始终是本地主界面，探测过程不遮挡操作。
      */
     private fun startAutoDetect() {
-        showLoading()
         val seq = ++probeSeq
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         Thread {
@@ -263,15 +245,17 @@ class MainActivity : Activity() {
                 if (!saved.isNullOrBlank()) candidates.add(saved.trim())
                 if (!candidates.contains(DEFAULT_LAN)) candidates.add(DEFAULT_LAN)
                 if (!candidates.contains(DEFAULT_TAILSCALE)) candidates.add(DEFAULT_TAILSCALE)
+                var hit: String? = null
                 for (c in candidates) {
                     if (probeSeq != seq || destroyed) return@Thread
-                    if (isReachable(c)) {
-                        mainHandler.post {
-                            if (!destroyed && probeSeq == seq) loadTarget(c)
-                        }
-                        return@Thread
-                    }
+                    if (isReachable(c)) { hit = c; break }
                 }
+                val found = hit
+                mainHandler.post {
+                    if (destroyed || probeSeq != seq) return@post
+                    if (found != null) onReachable(found) else markOffline()
+                }
+                if (found != null) return@Thread
                 try {
                     Thread.sleep(RETRY_DELAY_MS)
                 } catch (e: InterruptedException) {
@@ -300,12 +284,10 @@ class MainActivity : Activity() {
         }
     }
 
-    /** 发魔术封包唤醒电脑，随后 30 秒内反复探测，通了自动进入页面。 */
+    /** 点绿色「开机」后：发开机指令（米家开机卡 / 魔术封包），随后反复探测，通了自动把主界面刷成在线。 */
     private fun wakeAndRetry() {
-        showLoading()
         val seq = ++probeSeq
         Thread {
-            // 米家开机卡实测稳定，唤醒结果不再弹 Toast 通知，直接靠加载动画与自动探测反馈
             wakeByBest()
             for (i in 0 until WAKE_RETRY_TIMES) {
                 if (destroyed || probeSeq != seq) return@Thread
@@ -315,8 +297,7 @@ class MainActivity : Activity() {
                     if (probeSeq != seq || destroyed) return@Thread
                     if (isReachable(c)) {
                         mainHandler.post {
-                            if (destroyed || probeSeq != seq) return@post
-                            loadTarget(c)
+                            if (!destroyed && probeSeq == seq) onReachable(c)
                         }
                         return@Thread
                     }
@@ -324,123 +305,10 @@ class MainActivity : Activity() {
             }
             mainHandler.post {
                 if (destroyed || probeSeq != seq) return@post
-                // 唤醒后仍未连上：不显示错误页，回到加载动画并持续自动重试
+                // 仍未上线：留在主界面离线态，交给后台探测循环继续等
                 startAutoDetect()
             }
         }.start()
-    }
-
-    /** 6 字节 0xFF + 16 次重复 MAC，共 102 字节的魔术封包。 */
-    private fun magicPacket(mac: String): ByteArray? {
-        val parts = mac.split("-", ":")
-        if (parts.size != 6) return null
-        val hw = ByteArray(6)
-        try {
-            parts.forEachIndexed { i, s -> hw[i] = (s.toInt(16) and 0xFF).toByte() }
-        } catch (e: Exception) {
-            return null
-        }
-        val pkt = ByteArray(6 + 16 * 6)
-        for (i in 0 until 6) pkt[i] = 0xFF.toByte()
-        for (r in 0 until 16) System.arraycopy(hw, 0, pkt, 6 + r * 6, 6)
-        return pkt
-    }
-
-    /** 取当前 WiFi 网络：把唤醒包绑定到它，避免 Tailscale 等 VPN 抢走默认路由导致包发进隧道。 */
-    private fun wifiNetwork(): android.net.Network? {
-        return try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-                ?: return null
-            cm.allNetworks.firstOrNull { n ->
-                cm.getNetworkCapabilities(n)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
-            }
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    /** 按 WiFi 实际 IP/掩码算出子网广播地址，适配非 192.168.1.x 的路由器。 */
-    private fun wifiBroadcast(): String? {
-        return try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-                ?: return null
-            for (n in cm.allNetworks) {
-                val cap = cm.getNetworkCapabilities(n) ?: continue
-                if (!cap.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) continue
-                val lp = cm.getLinkProperties(n) ?: continue
-                for (la in lp.linkAddresses) {
-                    val a = la.address as? java.net.Inet4Address ?: continue
-                    val p = la.prefixLength
-                    if (p <= 0 || p >= 31) continue
-                    var ip = 0
-                    for (x in a.address) ip = (ip shl 8) or (x.toInt() and 0xFF)
-                    val mask = ((0xFFFFFFFFL shl (32 - p)) and 0xFFFFFFFFL).toInt()
-                    val bcast = (ip and mask) or mask.inv()
-                    val bytes = byteArrayOf(
-                        (bcast ushr 24).toByte(), (bcast ushr 16).toByte(),
-                        (bcast ushr 8).toByte(), bcast.toByte()
-                    )
-                    return java.net.InetAddress.getByAddress(bytes).hostAddress
-                }
-            }
-            null
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    /** 向全网广播、实际子网广播、固定子网广播、定向地址各发端口 9/7，并强制绑定 WiFi。 */
-    private fun sendWake(): String {
-        val pkt = magicPacket(WOL_MAC) ?: return "唤醒配置有误"
-        val wifi = wifiNetwork()
-        val targets = LinkedHashSet<String>()
-        targets.add("255.255.255.255")
-        wifiBroadcast()?.let { targets.add(it) }
-        targets.add(WOL_BROADCAST)
-        targets.add(WOL_IP)
-        var ok = 0
-        for (host in targets) {
-            for (port in intArrayOf(9, 7)) {
-                var sock: java.net.DatagramSocket? = null
-                try {
-                    val socket = java.net.DatagramSocket().apply { broadcast = true }
-                    sock = socket
-                    if (wifi != null) {
-                        // 绑定失败也继续按默认路由发，至少不比旧版差
-                        try { wifi.bindSocket(socket) } catch (e: Exception) {}
-                    }
-                    socket.send(java.net.DatagramPacket(pkt, pkt.size, java.net.InetAddress.getByName(host), port))
-                    ok++
-                } catch (e: Exception) {
-                    // 某些网络禁止全网广播，忽略并继续尝试其它目标
-                } finally {
-                    try { sock?.close() } catch (e: Exception) {}
-                }
-            }
-        }
-        return when {
-            ok == 0 -> "唤醒包发送失败，请确认手机连的是家里 WiFi"
-            wifi == null -> "未检测到 WiFi，唤醒包可能发不出去；请连上家里 WiFi 再试"
-            else -> "已发送唤醒包，正在等电脑上线…"
-        }
-    }
-
-    /** 已绑定开机卡时优先走米家云（家里/外地均可，电脑关机时也能发），否则回退同 WiFi 魔术包。 */
-    private fun wakeByBest(): String {
-        if (MiCloudBridge.getConfig(this) != null) {
-            val r = MiCloudBridge.power(this, true)
-            if (r.contains("操作太频繁")) return r
-            if (!r.contains("失败") && !r.contains("未响应") && !r.contains("尚未")) return r
-            val w = sendWake()
-            return "$r；已同时尝试局域网唤醒：$w"
-        }
-        return sendWake()
-    }
-
-    private fun loadTarget(url: String) {
-        pageError = false
-        showLoading()
-        webView.loadUrl(url)
     }
 
     // ---------- JS 桥：保存截图 / 开机卡云控制 / 网络唤醒 ----------
@@ -464,6 +332,19 @@ class MainActivity : Activity() {
         /** 网页电源控制按钮据此决定显示红色「关机」还是绿色「开机」。 */
         @JavascriptInterface
         fun pcOnline(): Boolean = pcOnline
+
+        /** 网页据此拼接电脑接口地址：为空表示同源（电脑浏览器直接打开的场景）。 */
+        @JavascriptInterface
+        fun apiBase(): String = apiBase
+
+        /** 网页调用电脑接口时带的鉴权令牌（与服务端 AUTH_TOKEN 一致），免去 Cookie 跨源问题。 */
+        @JavascriptInterface
+        fun apiToken(): String {
+            return try {
+                val md = java.security.MessageDigest.getInstance("SHA-256")
+                md.digest(AUTH_SEED.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            } catch (e: Exception) { "" }
+        }
 
         /** 网页发出关机指令后调用：轮询确认电脑离线，把网页电源按钮切为绿色「开机」。 */
         @JavascriptInterface

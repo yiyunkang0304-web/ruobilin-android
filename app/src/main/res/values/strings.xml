@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">若比邻</string>
-    <string name="loading">正在连接电脑…</string>
-    <string name="loading_sub">未连接时自动重试，电脑开机后自动进入</string>
 </resources>
