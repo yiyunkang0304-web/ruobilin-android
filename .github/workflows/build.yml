@@ -37,33 +37,49 @@ jobs:
           pip install --quiet pillow
           python tools/gen_icons.py
 
+      - name: Prepare signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.RB_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RB_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::缺少签名密钥配置（RB_KEYSTORE_B64 / RB_KEYSTORE_PASSWORD）"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ruobilin.p12"
+          echo "RB_KEYSTORE_FILE=$RUNNER_TEMP/ruobilin.p12" >> "$GITHUB_ENV"
+          echo "RB_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "RB_KEY_ALIAS=ruobilin" >> "$GITHUB_ENV"
+          echo "RB_KEY_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v2.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v2.3.apk
           ls -lh dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruobilin-debug-apk
-          path: dist/ruobilin-v2.2.apk
+          path: dist/ruobilin-v2.3.apk
           if-no-files-found: error
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.2
-          name: 若比邻 v2.2（安卓安装包）
+          tag_name: v2.3
+          name: 若比邻 v2.3（安卓安装包）
           body: |
-            若比邻·远程控制 安卓 App（WebView 套壳，debug 签名，可直接安装）
+            若比邻·远程控制 安卓 App（WebView 套壳，固定签名，可直接安装）
 
             - 默认自动探测地址：http://192.168.1.3:8000（局域网）→ http://100.106.93.122:8000（Tailscale）
             - 首次打开输入访问密码登录，登录一次后记住
             - 下拉刷新；截图支持全屏查看、缩放并保存到手机相册
+            - ⚠️ v2.3 起改用固定签名（以后版本可直接覆盖安装 / App 内自更新）。首次安装 v2.3 若提示「软件包与现有程序冲突」，请先卸载旧版再装 v2.3（卸载后重新输入密码 0326，连上电脑后开机卡与移动插座凭据会自动同步回来）。之后从 v2.3 升级到更高版本无需再卸载
             - v2.2 移动插座脱离电脑：App 连上电脑后自动同步移动爱家登录凭据，之后直接走手机原生直连和家亲云查询与开关插座，电脑关机时也能控制（登录过期时会提示，电脑在线即自动续期同步）
             - v2.1 自更新：App 上线后自动向电脑端查询 GitHub 最新版本，有新版自动下载并弹窗提示安装（点设备页底部版本号可手动检查）
             - v2.1 开机卡自配置：连上电脑后自动从电脑端同步米家开机卡凭据，无需再手动粘贴配置码
@@ -73,6 +89,6 @@ jobs:
             - v1.9 电脑关机后保留当前网页并把「电源控制」按钮切为绿色「开机」，点击即可远程唤醒
             - v1.9 设备页底部显示版本号，状态栏与页面风格统一
             - 米家开机卡配置码仅在设备页导入一次，凭据只存手机 App 私有目录
-            - 安装包：ruobilin-v2.2.apk（下载后点开安装，允许未知来源即可）
-          files: dist/ruobilin-v2.2.apk
+            - 安装包：ruobilin-v2.3.apk（下载后点开安装，允许未知来源即可）
+          files: dist/ruobilin-v2.3.apk
           make_latest: true
