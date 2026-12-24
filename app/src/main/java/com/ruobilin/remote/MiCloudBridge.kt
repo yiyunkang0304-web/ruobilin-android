@@ -53,6 +53,29 @@ object MiCloudBridge {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_MI).apply()
     }
 
+    /**
+     * 开机卡自配置：用电脑端下发的凭据自动写入（userId / ssecurity / serviceToken / did 齐全才生效）。
+     * 返回 true 表示本地配置有变化（需要刷新网页绑定状态）。
+     */
+    fun applyRemoteConfig(ctx: Context, src: JSONObject): Boolean {
+        val o = JSONObject(src.toString())
+        for (k in listOf("userId", "ssecurity", "serviceToken", "did")) {
+            if (o.optString(k).isBlank()) return false
+        }
+        if (!o.has("siid")) o.put("siid", 2)
+        if (!o.has("piid")) o.put("piid", 1)
+        if (!o.has("statusPiid")) o.put("statusPiid", o.optInt("piid", 1))
+        val cur = getConfig(ctx)
+        val same = cur != null &&
+            cur.optString("userId") == o.optString("userId") &&
+            cur.optString("ssecurity") == o.optString("ssecurity") &&
+            cur.optString("serviceToken") == o.optString("serviceToken") &&
+            cur.optString("did") == o.optString("did")
+        if (same) return false
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_MI, o.toString()).apply()
+        return true
+    }
+
     fun getConfig(ctx: Context): JSONObject? {
         val s = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MI, null) ?: return null
         return try { JSONObject(s) } catch (e: Exception) { null }

@@ -638,7 +638,8 @@
 
   /* 设备页最底部：版本号 */
   .dev-ver-sec { margin-top: 26px; }
-  .dev-ver-foot { text-align: center; font-size: 11px; font-weight: 500; color: var(--sub2); letter-spacing: .04em; line-height: 1.4; font-variant-numeric: tabular-nums; }
+  .dev-ver-foot { text-align: center; font-size: 11px; font-weight: 500; color: var(--sub2); letter-spacing: .04em; line-height: 1.4; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity .15s; }
+  .dev-ver-foot:active { opacity: .55; }
   .dev-ver-foot b { font-weight: 700; color: var(--sub); letter-spacing: .02em; }
 </style>
 </head>
@@ -977,7 +978,7 @@
   </section>
 
   <section class="dev-ver-sec" data-tab="device" aria-label="版本信息">
-    <div class="dev-ver-foot">© 2026 若比邻 · <b id="ver-text">v1.8</b></div>
+    <div class="dev-ver-foot" id="ver-line" role="button" title="点此检查更新">© 2026 若比邻 · <b id="ver-text">v2.0</b></div>
   </section>
 </div>
 
@@ -1514,6 +1515,8 @@
     catch (e) { toast('解绑失败：' + (e.message || e)); }
   });
   refreshMiUI();
+  // 安卓壳从电脑端自动同步开机卡凭据后回调，刷新绑定状态
+  window.__rbMiSynced = function () { refreshMiUI(); };
 
   // ===== 移动插座（移动爱家 / 和家亲 WiFi 智能插座，原名飞利浦插座） =====
   const plugBtn = $('#plug-btn');
@@ -2534,7 +2537,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '2.0' };
+  const RB_VER = { version: '2.1' };
   (function renderVersion() {
     let appVer = '';
     try {
@@ -2544,6 +2547,18 @@
     } catch (e) {}
     const ver = (appVer || RB_VER.version).replace(/^v/i, '') || RB_VER.version;
     $('#ver-text').textContent = 'v' + ver;
+  })();
+  // 点底部版本号：App 内手动检查更新（新版会自动下载并弹窗提示安装）
+  (function () {
+    const line = $('#ver-line');
+    if (!line) return;
+    line.addEventListener('click', () => {
+      if (window.AndroidBridge && typeof AndroidBridge.checkUpdate === 'function') {
+        AndroidBridge.checkUpdate();
+      } else {
+        toast('在「若比邻」App 内点这里可检查更新');
+      }
+    });
   })();
   (function () {
     const m = /(?:^|[#&])act=([a-z_]+)/.exec(location.hash || '');

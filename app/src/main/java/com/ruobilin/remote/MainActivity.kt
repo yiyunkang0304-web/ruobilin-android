@@ -40,6 +40,7 @@ import org.json.JSONObject
  * 后台并行探测电脑地址（已保存地址 -> 局域网 192.168.1.3:8000 -> Tailscale 100.106.93.122:8000），
  * 通了就把地址与令牌交给网页并刷新数据；全不通时主界面原地切为离线态（页头「电脑已离线」、
  * 电源键变绿色「开机」），每隔几秒自动重试，点「开机」后探测到上线自动整页刷新。
+ * 上线后还会自动做两件事：从电脑端同步开机卡凭据（开机卡自配置）、检查 GitHub 最新版本并自动更新。
  */
 class MainActivity : Activity() {
 
@@ -62,6 +63,16 @@ class MainActivity : Activity() {
         private const val LOCAL_PAGE = "file:///android_asset/index.html"
         /** 与服务端 AUTH_TOKEN 一致：sha256("hipc-auth:" + PIN) */
         private const val AUTH_SEED = "hipc-auth:0326"
+
+        /** 接口鉴权令牌：sha256("hipc-auth:" + PIN) 的十六进制，与电脑端 AUTH_TOKEN 一致。 */
+        fun makeToken(): String {
+            return try {
+                val md = java.security.MessageDigest.getInstance("SHA-256")
+                md.digest(AUTH_SEED.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            } catch (e: Exception) {
+                ""
+            }
+        }
     }
 
     private val bgColor = Color.parseColor("#f2f2f7")
@@ -217,12 +228,47 @@ class MainActivity : Activity() {
         )
     }
 
-    /** 探测到电脑可达：记住地址并把网页切到在线态。 */
+    /** 探测到电脑可达：记住地址并把网页切到在线态，同时自动同步开机卡凭据、检查 App 新版本。 */
     private fun onReachable(base: String) {
         apiBase = base
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_URL, base).apply()
         setPcOnline(true)
         applyOnlineState()
+        syncMiConfig(base)
+        UpdateManager.check(this, base, makeToken(), false)
+    }
+
+    /**
+     * 开机卡自配置：从电脑端 /api/mi-config 拉取米家开机卡凭据并写入 App（无需再手动粘贴配置码）。
+     * 凭据与本地不同才覆盖，写入后通知网页刷新绑定状态。
+     */
+    private fun syncMiConfig(base: String) {
+        val token = makeToken()
+        Thread {
+            var conn: HttpURLConnection? = null
+            try {
+                val c = (URL(base + "/api/mi-config").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4000
+                    readTimeout = 6000
+                    setRequestProperty("X-RB-Token", token)
+                }
+                conn = c
+                if (c.responseCode == 200) {
+                    val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                    val cfg = j.optJSONObject("config")
+                    if (j.optBoolean("ok") && cfg != null && MiCloudBridge.applyRemoteConfig(this, cfg)) {
+                        mainHandler.post {
+                            if (!destroyed) webView.evaluateJavascript(
+                                "window.__rbMiSynced&&window.__rbMiSynced()", null
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+            } finally {
+                conn?.disconnect()
+            }
+        }.start()
     }
 
     /** 本轮探测全不通：主界面原地切离线态（绿色「开机」），不遮罩、不跳页。 */
@@ -446,11 +492,13 @@ class MainActivity : Activity() {
 
         /** 网页调用电脑接口时带的鉴权令牌（与服务端 AUTH_TOKEN 一致），免去 Cookie 跨源问题。 */
         @JavascriptInterface
-        fun apiToken(): String {
-            return try {
-                val md = java.security.MessageDigest.getInstance("SHA-256")
-                md.digest(AUTH_SEED.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-            } catch (e: Exception) { "" }
+        fun apiToken(): String = makeToken()
+
+        /** 网页设备页点版本号：手动检查并更新 App。 */
+        @JavascriptInterface
+        fun checkUpdate(): String {
+            mainHandler.post { UpdateManager.check(this@MainActivity, apiBase, makeToken(), true) }
+            return ""
         }
 
         /** 网页发出关机指令后调用：轮询确认电脑离线，把网页电源按钮切为绿色「开机」。 */
@@ -601,6 +649,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         webView.onResume()
+        // 从「允许安装未知应用」授权页返回后，继续安装已下载的新版本
+        UpdateManager.retryPending(this)
     }
 
     override fun onPause() {
