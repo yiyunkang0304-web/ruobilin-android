@@ -773,11 +773,23 @@ class MainActivity : Activity() {
     }
 
     @Suppress("DEPRECATION")
-    override fun onBackPressed() {
+    private fun fallbackBack() {
         if (errorView.visibility != View.VISIBLE && webView.visibility == View.VISIBLE && webView.canGoBack()) {
             webView.goBack()
         } else {
             super.onBackPressed()
+        }
+    }
+
+    /** 返回键优先关闭截图全屏查看器/弹层，回到上层菜单，而不是直接退出App或回退页面 */
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (errorView.visibility != View.VISIBLE && webView.visibility == View.VISIBLE) {
+            webView.evaluateJavascript(
+                "(function(){try{return !!(window.__rbBack&&window.__rbBack());}catch(e){return false;}})()"
+            ) { ret -> mainHandler.post { if (ret != "true") fallbackBack() } }
+        } else {
+            fallbackBack()
         }
     }
 
