@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -58,10 +57,10 @@ class MainActivity : Activity() {
     companion object {
         private const val PREFS_NAME = "ruobilin_prefs"
         private const val KEY_URL = "saved_url"
+        private const val KEY_ONLINE = "pc_online"
         private const val DEFAULT_LAN = "http://192.168.1.3:8000"
         private const val DEFAULT_TAILSCALE = "http://100.106.93.122:8000"
         private const val PROBE_TIMEOUT_MS = 1500
-        private const val EXTRA_ACTION = "shortcut_action"
         private const val REQ_WRITE = 1001
         // 网络唤醒（WoL）：电脑网卡 Realtek Gaming 2.5GbE 的 MAC 与局域网地址
         private const val WOL_MAC = "10-FF-E0-C2-EE-5C"
@@ -83,11 +82,12 @@ class MainActivity : Activity() {
     private lateinit var errorView: View
     private lateinit var errorDetail: TextView
     private lateinit var errorInput: EditText
+    private lateinit var powerPill: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** 桌面快捷方式带过来的动作（screenshot / sleep / lock），页面加载完成后触发。 */
-    private var pendingAction: String? = null
+    /** 电脑在线状态：true=红色「关机」，false=绿色「开机」。 */
+    private var pcOnline = false
     /** Android 9 及以下保存截图前等待存储权限的结果。 */
     private var pendingSave: Pair<String, String>? = null
 
@@ -100,26 +100,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val act = intent?.getStringExtra(EXTRA_ACTION)
-        pendingAction = if (act == "wake") null else act
+        pcOnline = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_ONLINE, false)
         setupWindow()
         buildUi()
-        if (act == "wake") wakeAndRetry() else startAutoDetect()
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        val act = intent.getStringExtra(EXTRA_ACTION) ?: return
-        if (act == "wake") {
-            wakeAndRetry()
-            return
-        }
-        if (webView.visibility == View.VISIBLE) {
-            webView.evaluateJavascript("window.__rbAct && window.__rbAct('$act')", null)
-        } else {
-            pendingAction = act
-        }
+        startAutoDetect()
     }
 
     @Suppress("DEPRECATION")
@@ -342,7 +326,70 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
 
+        // ---------- 固定电源胶囊：开机红色「关机」/ 关机绿色「开机」 ----------
+        powerPill = TextView(this).apply {
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(9), dp(18), dp(9))
+            isClickable = true
+            isFocusable = true
+            elevation = dp(4).toFloat()
+            setOnClickListener {
+                if (pcOnline) powerOffByBest() else wakeAndRetry()
+            }
+        }
+        root.addView(
+            powerPill,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply { topMargin = dp(10); rightMargin = dp(14) }
+        )
+        updatePowerPill(pcOnline)
+
         setContentView(root)
+    }
+
+    /** 切换电源胶囊外观并记住状态，避免探测期间颜色来回闪。 */
+    private fun updatePowerPill(online: Boolean) {
+        pcOnline = online
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_ONLINE, online).apply()
+        powerPill.background = roundedBg(if (online) Color.parseColor("#ff3b30") else Color.parseColor("#34c759"), 20)
+        powerPill.text = if (online) "关机" else "开机"
+    }
+
+    /** 关机：已绑定开机卡时由手机直发米家云，否则调用网页正常关机；随后等电脑真正离线并切换为绿色「开机」。 */
+    private fun powerOffByBest() {
+        if (MiCloudBridge.getConfig(this) != null) {
+            Thread {
+                val msg = MiCloudBridge.power(this, false)
+                mainHandler.post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+                if (!msg.contains("失败") && !msg.contains("未响应") && !msg.contains("频繁")) waitForOffline()
+            }.start()
+        } else {
+            if (webView.visibility == View.VISIBLE) {
+                webView.evaluateJavascript("window.__rbAct && window.__rbAct('shutdown')", null)
+            }
+            Thread { waitForOffline() }.start()
+        }
+    }
+
+    /** 关机指令发出后轮询服务，确认断开就把电源胶囊切成绿色「开机」。 */
+    private fun waitForOffline() {
+        Thread.sleep(2500L)
+        for (i in 0 until 20) {
+            if (destroyed) return
+            if (!isReachable(DEFAULT_LAN) && !isReachable(DEFAULT_TAILSCALE)) {
+                mainHandler.post {
+                    if (!destroyed) showError(listOf(DEFAULT_LAN, DEFAULT_TAILSCALE).joinToString("\n"))
+                }
+                return
+            }
+            Thread.sleep(3000L)
+        }
     }
 
     private fun showLoading() {
@@ -359,6 +406,7 @@ class MainActivity : Activity() {
         webView.visibility = View.VISIBLE
         swipe.isEnabled = true
         swipe.isRefreshing = false
+        updatePowerPill(true)
     }
 
     private fun showError(tried: String) {
@@ -368,6 +416,7 @@ class MainActivity : Activity() {
         errorView.visibility = View.VISIBLE
         swipe.isEnabled = false
         swipe.isRefreshing = false
+        updatePowerPill(false)
     }
 
     /** 依次探测：已保存地址（如有）→ 局域网 → Tailscale；任一通则加载，全失败显示错误页。 */
@@ -562,14 +611,7 @@ class MainActivity : Activity() {
     private fun loadTarget(url: String) {
         pageError = false
         showLoading()
-        val act = pendingAction
-        pendingAction = null
-        val target = if (act != null) {
-            url + (if (url.contains("#")) "&" else "#") + "act=" + act
-        } else {
-            url
-        }
-        webView.loadUrl(target)
+        webView.loadUrl(url)
     }
 
     private fun normalizeUrl(raw: String): String? {
