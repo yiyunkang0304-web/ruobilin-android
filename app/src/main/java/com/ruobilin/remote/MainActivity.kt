@@ -51,6 +51,12 @@ class MainActivity : Activity() {
         private const val DEFAULT_LAN = "http://192.168.1.3:8000"
         private const val DEFAULT_TAILSCALE = "http://100.106.93.122:8000"
         private const val PROBE_TIMEOUT_MS = 1500
+        /** 在线监控：每隔 MONITOR_INTERVAL_MS 探一次当前在用的地址，单次超时 MONITOR_TIMEOUT_MS（在后台时不探）。 */
+        private const val MONITOR_INTERVAL_MS = 1500L
+        private const val MONITOR_TIMEOUT_MS = 800
+        /** 发出关机指令后等待离线：轮询间隔与单次探测超时（秒级发现已关机）。 */
+        private const val OFFLINE_POLL_MS = 800L
+        private const val OFFLINE_PROBE_TIMEOUT_MS = 700
         private const val REQ_WRITE = 1001
         // 网络唤醒（WoL）：电脑网卡 Realtek Gaming 2.5GbE 的 MAC 与局域网地址
         private const val WOL_MAC = "10-FF-E0-C2-EE-5C"
@@ -96,6 +102,10 @@ class MainActivity : Activity() {
 
     @Volatile
     private var destroyed = false
+
+    /** 是否在前台：在线监控只在前台轮询，App 切到后台就暂停探测省电。 */
+    @Volatile
+    private var foreground = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -200,18 +210,37 @@ class MainActivity : Activity() {
 
     /** 关机指令发出后轮询服务；确认离线后不切页面，只把网页里的电源按钮切成绿色「开机」。 */
     private fun waitForOffline() {
-        Thread.sleep(2500L)
-        for (i in 0 until 20) {
+        Thread.sleep(600L)
+        for (i in 0 until 30) {
             if (destroyed) return
-            if (!isReachable(DEFAULT_LAN) && !isReachable(DEFAULT_TAILSCALE)) {
+            if (!stillReachable()) {
                 mainHandler.post {
                     if (destroyed) return@post
                     // 保留当前主界面，原地切为离线态（绿色「开机」），点击即可远程唤醒
                     markOffline()
+                    startAutoDetect()
                 }
                 return
             }
-            Thread.sleep(3000L)
+            sleepQuietly(OFFLINE_POLL_MS)
+        }
+    }
+
+    /** 当前电脑地址（局域网 / Tailscale）是否还有任一可达：先探正在用的地址，失败再兜底另一个。 */
+    private fun stillReachable(): Boolean {
+        val cur = apiBase
+        if (cur.isNotBlank() && isReachable(cur, OFFLINE_PROBE_TIMEOUT_MS)) return true
+        for (c in listOf(DEFAULT_LAN, DEFAULT_TAILSCALE)) {
+            if (c == cur) continue
+            if (isReachable(c, OFFLINE_PROBE_TIMEOUT_MS)) return true
+        }
+        return false
+    }
+
+    private fun sleepQuietly(ms: Long) {
+        try {
+            Thread.sleep(ms)
+        } catch (e: InterruptedException) {
         }
     }
 
@@ -234,6 +263,8 @@ class MainActivity : Activity() {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_URL, base).apply()
         setPcOnline(true)
         applyOnlineState()
+        // 确保在线监控循环在跑（首次探测 / 唤醒成功后都靠它及时发现关机）
+        startAutoDetect()
         syncMiConfig(base)
         syncAijiaCred(base)
         UpdateManager.check(this, base, makeToken(), false)
@@ -312,14 +343,43 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 后台循环探测：已保存地址 → 局域网 → Tailscale；任一可达即上线，全不通每隔 [RETRY_DELAY_MS] 自动重试。
+     * 后台循环探测（常驻）：
+     * - 离线时：已保存地址 → 局域网 → Tailscale 依次探测，任一可达即上线，全不通每隔 [RETRY_DELAY_MS] 重试；
+     * - 在线时：只盯当前在用的地址，前台每 [MONITOR_INTERVAL_MS] 探一次、单次 800ms 超时，
+     *   连续两次不通即判定关机（切离线态），随后自动转入离线探测等电脑重新上线。
      * 网页始终是本地主界面，探测过程不遮挡操作。
      */
     private fun startAutoDetect() {
         val seq = ++probeSeq
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         Thread {
+            var monitoring: String? = if (pcOnline && apiBase.isNotBlank()) apiBase else null
             while (!destroyed && probeSeq == seq) {
+                val cur = monitoring
+                if (cur != null) {
+                    // 在线监控：只在 App 前台时轮询，避免后台耗电
+                    if (!foreground) {
+                        sleepQuietly(400)
+                        continue
+                    }
+                    var ok = isReachable(cur, MONITOR_TIMEOUT_MS)
+                    if (!ok) {
+                        sleepQuietly(200)
+                        ok = isReachable(cur, MONITOR_TIMEOUT_MS)
+                    }
+                    if (ok) {
+                        sleepQuietly(MONITOR_INTERVAL_MS)
+                        continue
+                    }
+                    // 连续两次不通：电脑已关机 / 网络断了
+                    monitoring = null
+                    mainHandler.post {
+                        if (destroyed || probeSeq != seq) return@post
+                        markOffline()
+                    }
+                    continue
+                }
+                // 离线：依次探 保存地址 → 局域网 → Tailscale
                 val candidates = ArrayList<String>()
                 val saved = prefs.getString(KEY_URL, null)
                 if (!saved.isNullOrBlank()) candidates.add(saved.trim())
@@ -330,27 +390,25 @@ class MainActivity : Activity() {
                     if (probeSeq != seq || destroyed) return@Thread
                     if (isReachable(c)) { hit = c; break }
                 }
-                val found = hit
-                mainHandler.post {
-                    if (destroyed || probeSeq != seq) return@post
-                    if (found != null) onReachable(found) else markOffline()
+                if (hit != null) {
+                    monitoring = hit
+                    mainHandler.post {
+                        if (destroyed || probeSeq != seq) return@post
+                        onReachable(hit)
+                    }
+                    continue
                 }
-                if (found != null) return@Thread
-                try {
-                    Thread.sleep(RETRY_DELAY_MS)
-                } catch (e: InterruptedException) {
-                    return@Thread
-                }
+                sleepQuietly(RETRY_DELAY_MS)
             }
         }.start()
     }
 
-    private fun isReachable(base: String): Boolean {
+    private fun isReachable(base: String, timeoutMs: Int = PROBE_TIMEOUT_MS): Boolean {
         var conn: HttpURLConnection? = null
         return try {
             val c = (URL(base).openConnection() as HttpURLConnection).apply {
-                connectTimeout = PROBE_TIMEOUT_MS
-                readTimeout = PROBE_TIMEOUT_MS
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
                 instanceFollowRedirects = false
                 requestMethod = "GET"
                 useCaches = false
@@ -710,12 +768,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        foreground = true
         webView.onResume()
         // 从「允许安装未知应用」授权页返回后，继续安装已下载的新版本
         UpdateManager.retryPending(this)
     }
 
     override fun onPause() {
+        foreground = false
         super.onPause()
         webView.onPause()
         CookieManager.getInstance().flush()

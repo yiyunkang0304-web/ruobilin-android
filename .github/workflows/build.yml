@@ -58,27 +58,28 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v3.4.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v3.5.apk
           ls -lh dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruobilin-debug-apk
-          path: dist/ruobilin-v3.4.apk
+          path: dist/ruobilin-v3.5.apk
           if-no-files-found: error
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.4
-          name: 若比邻 v3.4（安卓安装包）
+          tag_name: v3.5
+          name: 若比邻 v3.5（安卓安装包）
           body: |
             若比邻·远程控制 安卓 App（WebView 套壳，固定签名，可直接安装）
 
             - 默认自动探测地址：http://192.168.1.3:8000（局域网）→ http://100.106.93.122:8000（Tailscale）
             - 首次打开输入访问密码登录，登录一次后记住
             - 下拉刷新；截图支持全屏查看、缩放并保存到手机相册
+            - v3.5 关机识别提速：App 在线时前台每 1.5 秒轻量探测电脑，电脑关机后约 2 秒内切到「已关机」；发出关机指令后的等待也改为约 0.8 秒一轮（原来 3 秒）；统计页/设备页的「已关机 · 数据截至…」标签字号调小、颜色调淡
             - v3.4 设备页「硬件配置」内存改为只显示总容量（如 32 GB），下方浅色标注内存条（如 16 GB × 2），不再显示实时占用百分比与进度条；存储分区数据改为开机时取一次快照，不再随每次刷新变化
             - v3.3 电脑关机后统计页/设备页不再下线：缓存关机前数据并标注「已关机」；移动插座由手机直连云端继续累计通电时长与用电度数
             - v3.2 开机统计头部去掉「上次开机」脚注行，仅保留 本次开机 与 已运行 两列，头部更紧凑
@@ -103,6 +104,6 @@ jobs:
             - v1.9 电脑关机后保留当前网页并把「电源控制」按钮切为绿色「开机」，点击即可远程唤醒
             - v1.9 设备页底部显示版本号，状态栏与页面风格统一
             - 米家开机卡配置码仅在设备页导入一次，凭据只存手机 App 私有目录
-            - 安装包：ruobilin-v3.4.apk（下载后点开安装，允许未知来源即可）
-          files: dist/ruobilin-v3.4.apk
+            - 安装包：ruobilin-v3.5.apk（下载后点开安装，允许未知来源即可）
+          files: dist/ruobilin-v3.5.apk
           make_latest: true
