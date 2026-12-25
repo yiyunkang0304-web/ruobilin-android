@@ -303,6 +303,8 @@ object AijiaBridge {
             .put("channel", ch.optString("name", "outletStatus"))
             .put("index", ch.optInt("index", 0))
             .put("power", plug.readings.optString("power", ""))
+            // 云端累计电量表（kWh）：电脑关机时网页用它继续累计用电度数
+            .put("kwh", plug.readings.optString("powerConsumption", ""))
     }
 
     // ---------------- HTTP ----------------

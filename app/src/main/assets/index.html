@@ -70,6 +70,9 @@
   .sec-title { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 9px; font-size: 13px; font-weight: 600; color: var(--sub); letter-spacing: .02em; }
   .sec-title .link { display: inline-flex; align-items: center; gap: 4px; color: var(--blue); font-size: 13px; font-weight: 600; cursor: pointer; user-select: none; }
   .sec-title .link:active { opacity: .55; }
+  .sec-right { display: inline-flex; align-items: center; gap: 10px; }
+  .stale-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: #7a7a80; background: rgba(142, 142, 147, .13); padding: 3px 9px 3px 8px; border-radius: 99px; white-space: nowrap; }
+  .stale-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #aeaeb2; flex: none; }
   .count { font-size: 12px; font-weight: 500; color: var(--sub2); }
 
   .card { background: var(--card); border-radius: var(--radius); border: 1px solid rgba(0, 0, 0, .035); box-shadow: var(--shadow); overflow: hidden; }
@@ -170,6 +173,7 @@
   .bh-v .pfx { margin-right: 5px; font-size: 12.5px; font-weight: 600; letter-spacing: 0; color: #7f7ec0; }
   .bh-v.sm { font-size: 17.5px; letter-spacing: -.35px; }
   .bh-v.none { font-size: 15px; font-weight: 700; letter-spacing: 0; color: #6b6ab6; }
+  .bh-v.off { color: #7d7ca0; font-weight: 700; letter-spacing: -.2px; }
   .bh-col.r { text-align: right; }
   .boot-grid { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -16px; padding: 0 8px; border-top: 1px solid var(--sep); }
   .boot-cell { padding: 11px 2px 11px; text-align: center; min-width: 0; }
@@ -231,6 +235,7 @@
   .psw-axis span { text-align: center; font-size: 10.5px; font-weight: 500; color: var(--sub2); font-variant-numeric: tabular-nums; }
   .psw-axis span.on { color: #c25e00; font-weight: 700; }
   .ps-foot { padding: 12px 0 14px; margin-top: 14px; border-top: 1px solid var(--sep); font-size: 11px; color: var(--sub2); line-height: 1.5; }
+  .ps-off-note { display: block; margin-top: 4px; color: #a35c00; font-weight: 600; }
 
   /* 电源控制里的双状态开关机键与重启/睡眠/休眠/锁屏同款：开机红色「关机」/ 关机绿色「开机」 */
   .pico.green { background: linear-gradient(180deg, #4cd964, #34c759); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 10px 18px -10px rgba(52, 199, 89, .8); }
@@ -770,7 +775,7 @@
   <section class="tab-first" data-tab="stats">
     <div class="sec-title">
       <span>开机统计</span>
-      <span class="link" id="refresh-boot"><svg class="i" style="width:14px;height:14px"><use href="#i-refresh"/></svg>刷新</span>
+      <span class="sec-right"><span class="stale-tag" id="boot-stale" hidden></span><span class="link" id="refresh-boot"><svg class="i" style="width:14px;height:14px"><use href="#i-refresh"/></svg>刷新</span></span>
     </div>
     <div class="card boot-card">
       <div class="bh-panel">
@@ -780,7 +785,7 @@
             <div class="bh-v" id="bh-current">--</div>
           </div>
           <div class="bh-col r">
-            <div class="bh-k">已运行</div>
+            <div class="bh-k" id="bh-dur-k">已运行</div>
             <div class="bh-v sm" id="bh-dur">--</div>
           </div>
         </div>
@@ -850,7 +855,7 @@
         <div class="psw-chart" id="plugstat-bars"></div>
         <div class="psw-axis" id="plugstat-axis"></div>
       </div>
-      <div class="ps-foot">每 20 秒采样通电状态与功率 · 电费 = 用电量 × 电价（<span id="plugstat-price">0.60</span> 元/度，与开机统计共用）</div>
+      <div class="ps-foot">每 20 秒采样通电状态与功率 · 电费 = 用电量 × 电价（<span id="plugstat-price">0.60</span> 元/度，与开机统计共用）<span class="ps-off-note" id="ps-off-note"></span></div>
     </div>
   </section>
 
@@ -958,7 +963,7 @@
   </section>
 
   <section class="tab-first" data-tab="device">
-    <div class="sec-title"><span>电脑配置信息</span></div>
+    <div class="sec-title"><span>电脑配置信息</span><span class="stale-tag" id="dev-stale" hidden></span></div>
     <div class="dev-sys">
       <div class="dev-sys-top">
         <span class="dev-sys-ico"><svg class="i"><use href="#i-desktop"/></svg></span>
@@ -1100,6 +1105,137 @@
     return fetch(api(u), opt);
   }
 
+  // ===== 离线缓存：电脑关机后，统计页 / 设备页继续显示关机前的数据，并标注「已关机」 =====
+  const CACHE_KEYS = { boot: 'rb_cache_boot', status: 'rb_cache_status', plug: 'rb_cache_plugstat' };
+  let bootCacheTs = 0, statusCacheTs = 0, plugCacheTs = 0;
+  let pcUp = true;            // 电脑是否在线（安卓壳探测回调更新；电脑浏览器打开时恒为 true）
+  let bridgePlug = null;      // App 原生桥最近一次读到的插座状态（含实时功率、云端累计电量表）
+  function cacheRead(k) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return (v && typeof v === 'object') ? v : null; } catch (e) { return null; } }
+  function cacheWrite(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function fmtStamp(ts) {
+    if (!ts) return '';
+    const d = new Date(ts), n = new Date();
+    const hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return '今天 ' + hm;
+    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hm;
+  }
+  // ---- 电脑关机期间：手机直连插座继续累计（云端累计电量表差值 + 通电时长），存本地日表 ----
+  function offPlugLoad() {
+    try {
+      const j = JSON.parse(localStorage.getItem('rb_plug_off') || 'null');
+      if (j && j.days && typeof j.days === 'object') return j;
+    } catch (e) {}
+    return { days: {}, last: null };
+  }
+  function offPlugSave(o) { try { localStorage.setItem('rb_plug_off', JSON.stringify(o)); } catch (e) {} }
+  function offPlugResetBaseline() {
+    const st = offPlugLoad();
+    if (st.last) { st.last = null; offPlugSave(st); }
+  }
+  function splitByDay(from, to) {
+    const out = [];
+    let cur = from;
+    while (cur < to) {
+      const d = new Date(cur);
+      const mid = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+      const end = Math.min(to, mid);
+      out.push({ day: dayKeyOf(d), sec: (end - cur) / 1000 });
+      cur = end;
+    }
+    return out;
+  }
+  // 每拿到一次插座状态（离线时）就记一笔：累计电量表差值（App 关着也能补上）+ 连续采样时的通电时长
+  function offPlugSample(plug) {
+    if (!plug || pcUp) return;
+    const now = Date.now(), day = dayKeyOf(new Date(now));
+    const st = offPlugLoad();
+    const on = !!plug.on && plug.connected !== false;
+    const mv = Number(plug.kwh);
+    const meter = (plug.kwh !== '' && plug.kwh != null && isFinite(mv)) ? mv : null;
+    const pw = Number(plug.power);
+    const prev = st.last;
+    let changed = false;
+    const addDay = (k, field, v) => {
+      if (!st.days[k]) st.days[k] = { sec: 0, kwh: 0 };
+      st.days[k][field] = Number(st.days[k][field] || 0) + v;
+    };
+    if (prev && prev.ts && now - prev.ts >= 2000) {
+      const dt = (now - prev.ts) / 1000;
+      const parts = splitByDay(prev.ts, now);
+      // 通电时长：只在连续采样（≤20 分钟）且上次为开时累计，避免 App 关了很久还凭空补时长
+      if (prev.on && dt <= 1200) {
+        parts.forEach(p => addDay(p.day, 'sec', p.sec));
+        changed = true;
+      }
+      // 用电量：优先用云端累计电量表差值（手机没开 App 的那段也能补齐）；没有表读数时按功率×时长估算
+      let dk = null;
+      if (meter != null && prev.kwh != null && meter > prev.kwh) {
+        dk = meter - prev.kwh;
+        if (dk > 50) dk = null;   // 异常跳变（换表 / 表重置）丢弃
+      } else if (meter == null && dt <= 1200 && prev.on && isFinite(pw) && pw > 0) {
+        dk = pw * dt / 3600000;
+      }
+      if (dk != null && dk > 0) {
+        const sum = parts.reduce((a, p) => a + p.sec, 0);
+        parts.forEach(p => addDay(p.day, 'kwh', dk * (sum > 0 ? p.sec / sum : 1)));
+        changed = true;
+      }
+    }
+    st.last = { ts: now, on, kwh: meter, day };
+    // 只保留最近 400 天，避免 localStorage 无限增长
+    const keys = Object.keys(st.days);
+    if (keys.length > 400) { keys.sort(); keys.slice(0, keys.length - 400).forEach(k => delete st.days[k]); }
+    offPlugSave(st);
+    if (changed) applyPlugStat();
+  }
+  // 离线时各处的「已关机」标注与开机卡片右列
+  function applyStaleUI() {
+    const off = !pcUp;
+    const bt = $('#boot-stale'), dt = $('#dev-stale');
+    let bts = bootCacheTs || ((cacheRead(CACHE_KEYS.boot) || {}).ts || 0);
+    if (bootData && bootData.generated) {
+      const gt = new Date(String(bootData.generated).replace(' ', 'T')).getTime();
+      if (!isNaN(gt)) bts = gt;
+    }
+    const sts = statusCacheTs || ((cacheRead(CACHE_KEYS.status) || {}).ts || 0);
+    if (bt) { bt.hidden = !off; if (off) bt.textContent = '已关机' + (bts ? ' · 数据截至 ' + fmtStamp(bts) : ''); }
+    if (dt) { dt.hidden = !off; if (off) dt.textContent = '已关机' + (sts ? ' · 关机前数据 ' + fmtStamp(sts) : ''); }
+    const k = $('#bh-dur-k'), v = $('#bh-dur');
+    if (k && v) {
+      if (off) {
+        k.textContent = '状态'; v.textContent = '已关机'; v.classList.add('off');
+      } else {
+        k.textContent = '已运行'; v.classList.remove('off');
+        const up = (lastInfo && lastInfo.uptime_seconds != null) ? lastInfo.uptime_seconds
+          : (bootData && bootData.uptime_seconds != null ? bootData.uptime_seconds : null);
+        v.textContent = up == null ? '--' : fmtUptime(up);
+      }
+    }
+    const note = $('#ps-off-note');
+    if (note) note.textContent = off ? '电脑已关机：由手机直连插座继续累计（电量取插座云端电表）' : '';
+  }
+  // 开机时先用上次缓存把关机前的数据画出来（电脑在线时随后会被实时数据覆盖）
+  function restoreCaches() {
+    if (pcUp) offPlugResetBaseline();
+    const cb = cacheRead(CACHE_KEYS.boot);
+    if (cb && cb.data) {
+      bootData = cb.data; if (bootData.cfg) bootCfg = bootData.cfg; bootCacheTs = cb.ts || 0;
+      applyBoot();
+    }
+    const cs = cacheRead(CACHE_KEYS.status);
+    if (cs && cs.info) {
+      lastInfo = cs.info; statusCacheTs = cs.ts || 0;
+      const i = lastInfo;
+      $('#host-name').textContent = (i.device_name || i.hostname) ? ' · ' + (i.device_name || i.hostname) : '';
+      renderNet(cs.net);
+      renderConfig();
+    }
+    const cp = cacheRead(CACHE_KEYS.plug);
+    if (cp && cp.data) { plugStatData = cp.data; plugCacheTs = cp.ts || 0; }
+    applyPlugStat();
+    applyStaleUI();
+  }
+
   // ===== 基础 =====
   let toastTimer;
   function toast(msg) {
@@ -1213,13 +1349,16 @@
     $('#power-toggle-label').textContent = '开机中';
   }
   let rbWasOnline = pcOnline();
+  pcUp = rbWasOnline;
   setOfflineUI(!rbWasOnline);
   // 安卓壳回调：离线→在线时整页重载拉取最新数据；确认离线时原地切到离线界面（不再出现连接中页面）
   window.__rbPcOnline = function (online) {
     online = !!online;
     if (online && !rbWasOnline) { rbWasOnline = true; location.reload(); return; }
     rbWasOnline = online;
+    pcUp = online;
     setOfflineUI(!online);
+    applyStaleUI();
   };
   powerToggle.addEventListener('click', async () => {
     if (!pcOnline()) {
@@ -1611,7 +1750,12 @@
   window.__rbAijiaState = function (raw) {
     let j = null;
     try { j = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) {}
-    if (j && j.ok && j.plug) { plugViaBridge = true; plugBusy = false; renderPlug(j.plug); return; }
+    if (j && j.ok && j.plug) {
+      plugViaBridge = true; plugBusy = false; renderPlug(j.plug);
+      bridgePlug = j.plug;
+      if (!pcUp) { offPlugSample(j.plug); applyPlugStat(); }
+      return;
+    }
     if (j && j.needSync && pcOnline()) { plugBusy = false; pcPlugRefresh(true); return; }
     plugViaBridge = false;
     let err = (j && j.error) || '暂不可用';
@@ -1627,6 +1771,8 @@
     if (j && j.ok && j.plug) {
       plugViaBridge = true;
       renderPlug(j.plug);
+      bridgePlug = j.plug;
+      if (!pcUp) offPlugSample(j.plug);
       toast(j.plug.on ? '移动插座已开启' : '移动插座已关闭');
     } else {
       toast('移动插座控制失败：' + ((j && j.error) || '未知错误'));
@@ -1900,12 +2046,15 @@
       '<span class="d">·</span><span class="c">' + fmtCost(sec) + '</span>';
   }
   async function loadBoot(force) {
+    if (!pcUp) return;
     try {
       const r = await apiFetch('/api/bootstat' + (force ? '?force=1' : ''));
       const j = await r.json();
       if (!j.ok) return;
       bootData = j.boot || {};
       if (bootData.cfg) bootCfg = bootData.cfg;
+      bootCacheTs = Date.now();
+      cacheWrite(CACHE_KEYS.boot, { ts: bootCacheTs, data: bootData });
       applyBoot();
     } catch (e) {}
   }
@@ -2265,10 +2414,27 @@
     if (!(v > 0.005)) return '¥0';
     return v < 100 ? ('¥' + v.toFixed(2)) : ('¥' + v.toFixed(0));
   }
+  // 合并电脑端统计与电脑关机期间手机侧的离线累计（两段时间不重叠，直接相加）
+  function plugDailyMerged() {
+    const out = {};
+    const pc = (plugStatData && plugStatData.daily) || {};
+    Object.keys(pc).forEach(k => {
+      const r = pc[k] || {};
+      out[k] = { sec: Number(r.sec || 0), kwh: Number(r.kwh || 0) };
+    });
+    const off = offPlugLoad().days || {};
+    Object.keys(off).forEach(k => {
+      const r = off[k] || {}, cur = out[k] || { sec: 0, kwh: 0 };
+      cur.sec += Number(r.sec || 0);
+      cur.kwh += Number(r.kwh || 0);
+      out[k] = cur;
+    });
+    return out;
+  }
   function applyPlugStat() {
     const d = plugStatData || {};
     $('#plugstat-price').textContent = bootCfg.price;
-    const live = d.live;
+    const live = (!pcUp && bridgePlug) ? bridgePlug : (d.live || bridgePlug || null);
     const liveEl = $('#plugstat-live');
     liveEl.textContent = live
       ? (live.connected === false ? '插座离线' : (live.on ? '已开启' : '已关闭')) : '--';
@@ -2287,8 +2453,21 @@
         $('#plug-' + k + '-cost').textContent = cost + (kwh > 0 ? (' · ' + kwh.toFixed(2) + ' 度') : '');
       }
     };
-    setAgg('today', d.today); setAgg('month', d.month); setAgg('year', d.year);
-    const daily = d.daily || {}, now = new Date(), rows = [];
+    const daily = plugDailyMerged();
+    const now = new Date(), today = dayKeyOf(now), ym = today.slice(0, 7), yr = today.slice(0, 4);
+    const sumAgg = pred => {
+      let sec = 0, kwh = 0;
+      Object.keys(daily).forEach(k => {
+        if (!pred(k)) return;
+        sec += Number(daily[k].sec || 0);
+        kwh += Number(daily[k].kwh || 0);
+      });
+      return { sec: Math.round(sec), kwh: Math.round(kwh * 1000) / 1000 };
+    };
+    setAgg('today', sumAgg(k => k === today));
+    setAgg('month', sumAgg(k => k.indexOf(ym) === 0));
+    setAgg('year', sumAgg(k => k.indexOf(yr) === 0));
+    const rows = [];
     let maxSec = 0;
     for (let i = 6; i >= 0; i--) {
       const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
@@ -2314,15 +2493,21 @@
       : (ts > 0 ? '今日不足 1 分钟' : '今日暂无通电');
   }
   async function refreshPlugstat(silent) {
+    if (!pcUp) return;
     try {
       const j = await apiFetch('/api/plugstat', { cache: 'no-store' }).then(r => r.json());
       if (!j.ok) return;
       plugStatData = j;
+      plugCacheTs = Date.now();
+      cacheWrite(CACHE_KEYS.plug, { ts: plugCacheTs, data: j });
       if (j.live) renderPlug(j.live);
       applyPlugStat();
-    } catch (e) { if (!silent) toast('用电统计暂不可用'); }
+    } catch (e) { if (!silent) toast(pcUp ? '用电统计暂不可用' : '电脑已关机，当前显示手机累计的数据'); }
   }
-  $('#refresh-plugstat').addEventListener('click', () => refreshPlugstat(false));
+  $('#refresh-plugstat').addEventListener('click', () => {
+    if (!pcUp && aijiaBridgeOn()) { try { AndroidBridge.aijiaRefresh(); toast('正在刷新插座数据…'); } catch (e) {} return; }
+    refreshPlugstat(false);
+  });
   refreshPlugstat(true);
   setInterval(() => { if (!document.hidden) refreshPlugstat(true); }, 30000);
   function disksOf(i) {
@@ -2417,6 +2602,7 @@
     $('#net-ts-ico').classList.toggle('off', !tsOn);
   }
   async function loadStatus(force) {
+    if (!pcUp) { applyStaleUI(); return; }
     try {
       const r = await apiFetch('/api/status' + (force ? '?force=1' : ''));
       const j = await r.json();
@@ -2425,8 +2611,11 @@
       const i = lastInfo;
       $('#host-name').textContent = (i.device_name || i.hostname) ? ' · ' + (i.device_name || i.hostname) : '';
       const upTxt = (i.uptime_seconds == null) ? '--' : ('已运行 ' + fmtUptime(i.uptime_seconds));
-      $('#bh-dur').textContent = (i.uptime_seconds == null) ? '--' : fmtUptime(i.uptime_seconds);
       $('#ps-uptime').textContent = upTxt;
+      if (Date.now() - statusCacheTs > 15000) {
+        statusCacheTs = Date.now();
+        cacheWrite(CACHE_KEYS.status, { ts: statusCacheTs, info: lastInfo, net: j.net || null });
+      }
       timerRemain = j.shutdown_remaining || 0;
       timerDeadline = timerRemain > 0 ? Date.now() + timerRemain * 1000 : 0;
       renderTimer();
@@ -2435,14 +2624,21 @@
       if (typeof setMediaUI === 'function') setMediaUI(j.media);
       if (typeof renderNet === 'function') renderNet(j.net);
       renderConfig();
+      applyStaleUI();
     } catch (e) {}
   }
-  $('#refresh-boot').addEventListener('click', () => { loadBoot(true); toast('已刷新'); });
+  $('#refresh-boot').addEventListener('click', () => {
+    if (!pcUp) { toast('电脑已关机，显示的是关机前的数据'); return; }
+    loadBoot(true); toast('已刷新');
+  });
+  restoreCaches();
   loadStatus();
   setInterval(() => { if (!document.hidden) loadStatus(); }, 3000);
-  loadBoot();   // 开机统计只在打开页面时查一次，不自动轮询
+  loadBoot();
+  // 在线时定期刷新开机统计缓存，保证关机瞬间存下来的数据尽量新
+  setInterval(() => { if (!document.hidden && pcUp) loadBoot(); }, 60000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { loadStatus(); loadProcs(); }
+    if (!document.hidden) { loadStatus(); loadProcs(); if (pcUp) loadBoot(); }
   });
 
   // ===== 打开程序 =====
@@ -2651,7 +2847,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.2' };
+  const RB_VER = { version: '3.3' };
   (function renderVersion() {
     let appVer = '';
     try {
