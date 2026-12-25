@@ -524,10 +524,16 @@
   .vol-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .vol-k { font-size: 11.5px; font-weight: 600; color: var(--sub); letter-spacing: .01em; }
   .vol-v { font-size: 13.5px; font-weight: 700; color: var(--text); letter-spacing: -.1px; font-variant-numeric: tabular-nums; white-space: nowrap; transition: color .2s; }
-  .vol-bar { height: 6px; border-radius: 3px; background: #ececf0; overflow: hidden; }
+  .vol-slider { position: relative; padding: 11px 0; margin: -11px 0; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .vol-bar { height: 6px; border-radius: 3px; background: #ececf0; position: relative; }
   .vol-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #5ac8fa, #007aff); transition: width .28s cubic-bezier(.25, .8, .3, 1), background .2s; }
+  .vol-thumb { position: absolute; top: 50%; left: 0; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.24), 0 0 0 .5px rgba(0,0,0,.06); transition: left .28s cubic-bezier(.25, .8, .3, 1), opacity .2s; pointer-events: none; }
+  .vol-slider.dragging .vol-bar i, .vol-slider.dragging .vol-thumb { transition: none; }
+  .vol-slider:focus-visible { outline: none; }
+  .vol-slider:focus-visible .vol-thumb { box-shadow: 0 0 0 3px rgba(0,122,255,.28), 0 1px 4px rgba(0,0,0,.24); }
   .vol-info.muted .vol-v { color: #ff9500; }
   .vol-info.muted .vol-bar i { background: #b8b8bf; }
+  .vol-info.muted .vol-thumb { opacity: .45; }
 
   /* 打开程序 */
   .search { display: flex; align-items: center; gap: 8px; background: rgba(120, 120, 128, .12); border-radius: 12px; padding: 9px 12px; margin-bottom: 12px; }
@@ -767,7 +773,9 @@
       </div>
       <div class="vol-info" id="vol-info">
         <div class="vol-head"><span class="vol-k">当前音量</span><span class="vol-v" id="vol-value">--</span></div>
-        <div class="vol-bar"><i id="vol-fill"></i></div>
+        <div class="vol-slider" id="vol-slider" role="slider" tabindex="0" aria-label="音量（点按或拖动调整）" aria-valuemin="0" aria-valuemax="100">
+          <div class="vol-bar"><i id="vol-fill"></i><b class="vol-thumb" id="vol-thumb"></b></div>
+        </div>
       </div>
     </div>
   </section>
@@ -1434,19 +1442,98 @@
   // 音量显示：当前音量百分比；静音时显示橙色「静音」、静音键橙色高亮、音量条变灰
   const volInfo = $('#vol-info');
   const btnMute = $('#btn-mute');
-  function setVolumeUI(v) {
+  const volSlider = $('#vol-slider');
+  const volFill = $('#vol-fill');
+  const volThumb = $('#vol-thumb');
+  let volDragging = false;
+  function paintVolume(lv, muted) {
+    volFill.style.width = lv + '%';
+    volThumb.style.left = lv + '%';
+    $('#vol-value').textContent = muted ? '静音' : (lv + '%');
+    volSlider.setAttribute('aria-valuenow', String(lv));
+  }
+  function setVolumeUI(v, force) {
     const lv = (v && v.level != null) ? Math.max(0, Math.min(100, Math.round(Number(v.level)))) : null;
     const muted = !!(v && v.muted);
     volInfo.classList.toggle('muted', muted);
     btnMute.classList.toggle('on', muted);
+    if (volDragging && !force) return;   // 拖动中不被每 3 秒的状态轮询拉回去
     if (lv == null) {
       $('#vol-value').textContent = '--';
-      $('#vol-fill').style.width = '0%';
+      volFill.style.width = '0%';
+      volThumb.style.left = '0%';
+      volSlider.removeAttribute('aria-valuenow');
       return;
     }
-    $('#vol-value').textContent = muted ? '静音' : (lv + '%');
-    $('#vol-fill').style.width = lv + '%';
+    paintVolume(lv, muted);
   }
+  // 音量条：点一下跳到该位置，按住可拖动；拖动时每 120ms 上报一次，松手补发最终值
+  let volSent = -1, volQueued = null, volTimer = null;
+  function volLevelAt(clientX) {
+    const r = volSlider.getBoundingClientRect();
+    if (!r.width) return 0;
+    return Math.max(0, Math.min(100, Math.round((clientX - r.left) / r.width * 100)));
+  }
+  async function volPush(lv) {
+    try {
+      const j = await post('/api/volume', { level: lv });
+      if (!j.ok) { toast('音量设置失败：' + (j.error || '')); return; }
+      if (j.volume) setVolumeUI(j.volume, !volDragging);
+    } catch (e) { toast('连接失败，请检查网络'); }
+  }
+  function volSend(lv, force) {
+    if (!force && lv === volSent) return;
+    volSent = lv;
+    if (volTimer) { volQueued = lv; return; }
+    volPush(lv);
+    volTimer = setTimeout(() => {
+      volTimer = null;
+      if (volQueued != null) { const q = volQueued; volQueued = null; volSend(q, true); }
+    }, 120);
+  }
+  volSlider.addEventListener('pointerdown', e => {
+    if (!pcOnline()) { toast('电脑已关机'); return; }
+    volDragging = true;
+    volSlider.classList.add('dragging');
+    try { volSlider.setPointerCapture(e.pointerId); } catch (_) {}
+    volSent = -1; volQueued = null;
+    const lv = volLevelAt(e.clientX);
+    paintVolume(lv, volInfo.classList.contains('muted'));
+    volSend(lv, true);
+    e.preventDefault();
+  });
+  volSlider.addEventListener('pointermove', e => {
+    if (!volDragging) return;
+    const lv = volLevelAt(e.clientX);
+    paintVolume(lv, volInfo.classList.contains('muted'));
+    volSend(lv);
+    e.preventDefault();
+  });
+  function volPointerEnd(e) {
+    if (!volDragging) return;
+    const lv = volLevelAt(e.clientX);
+    volDragging = false;
+    volSlider.classList.remove('dragging');
+    volSent = -1; volQueued = null;
+    paintVolume(lv, volInfo.classList.contains('muted'));
+    volSend(lv, true);
+    try { volSlider.releasePointerCapture(e.pointerId); } catch (_) {}
+  }
+  volSlider.addEventListener('pointerup', volPointerEnd);
+  volSlider.addEventListener('pointercancel', volPointerEnd);
+  volSlider.addEventListener('keydown', e => {
+    const cur = Number(volSlider.getAttribute('aria-valuenow'));
+    if (!(cur >= 0)) return;
+    let lv = null;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') lv = cur - 5;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') lv = cur + 5;
+    if (lv == null) return;
+    lv = Math.max(0, Math.min(100, lv));
+    volSent = -1;
+    paintVolume(lv, volInfo.classList.contains('muted'));
+    volSend(lv, true);
+    e.preventDefault();
+  });
   // 媒体播放状态：正在播放 / 已暂停 / 未在播放；主按钮图标随状态切换（播放中显示暂停，其余显示播放）
   const mediaStateEl = $('#media-state');
   const btnPlay = $('#btn-playpause');
@@ -2929,7 +3016,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.8' };
+  const RB_VER = { version: '3.9' };
   (function renderVersion() {
     let appVer = '';
     try {
