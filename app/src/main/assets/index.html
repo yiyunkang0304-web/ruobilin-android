@@ -953,8 +953,8 @@
         </button>
       </div>
       <div class="q-mini">
-        <button class="q-item" data-action="taskmgr"><span class="glyph orange"><svg class="i"><use href="#i-activity"/></svg></span><span class="q-l">任务管理器</span></button>
-        <button class="q-item" data-action="show_desktop"><span class="glyph indigo"><svg class="i"><use href="#i-desktop"/></svg></span><span class="q-l">显示桌面</span></button>
+        <button class="q-item" data-action="taskmgr" id="tile-taskmgr"><span class="glyph orange"><svg class="i"><use href="#i-activity"/></svg></span><span class="q-l">任务管理器</span></button>
+        <button class="q-item" data-action="show_desktop" id="tile-desktop"><span class="glyph indigo"><svg class="i"><use href="#i-desktop"/></svg></span><span class="q-l">显示桌面</span></button>
         <button class="q-item" data-action="awake" id="tile-awake"><span class="glyph teal"><svg class="i"><use href="#i-sun"/></svg></span><span class="q-l">屏幕常亮</span></button>
         <button class="q-item" data-action="screen_off" id="tile-screen"><span class="glyph gray"><svg class="i"><use href="#i-monitor-off"/></svg></span><span class="q-l">关闭屏幕</span></button>
         <button class="q-item" data-action="logout" id="tile-logout"><span class="glyph red"><svg class="i"><use href="#i-logout"/></svg></span><span class="q-l">退出登录</span></button>
@@ -1694,6 +1694,45 @@
       toast(restore ? '已重新点亮屏幕，恢复显示' : '已关闭屏幕 · 再点「点亮屏幕」可恢复');
     } catch (e) { toast('连接失败，请检查网络'); }
   });
+  // 任务管理器：打开后按钮变「关闭管理器」，再点退出；在线时由 /api/status 的 taskmgr 字段校正真实状态
+  const tileTaskmgr = $('#tile-taskmgr');
+  function setTaskmgrUI(on) {
+    tileTaskmgr.classList.toggle('lit', !!on);
+    const lbl = tileTaskmgr.querySelector('.q-l');
+    if (lbl) lbl.textContent = on ? '关闭管理器' : '任务管理器';
+  }
+  tileTaskmgr.addEventListener('click', async () => {
+    const close = tileTaskmgr.classList.contains('lit');
+    try {
+      const j = await post('/api/' + (close ? 'taskmgr_close' : 'taskmgr'));
+      if (!j.ok) { toast('执行失败：' + (j.error || '')); return; }
+      setTaskmgrUI(!close);
+      toast(close ? '已关闭任务管理器' : '已打开任务管理器 · 再点「关闭管理器」可退出');
+    } catch (e) { toast('连接失败，请检查网络'); }
+  });
+  // 显示桌面：最小化全部窗口后按钮变「恢复窗口」，再点一次把窗口恢复原样（UndoMinimizeALL，不会把已恢复的桌面再收起）
+  const tileDesktop = $('#tile-desktop');
+  const DESK_SHOWN_KEY = 'rb_desktop_shown';
+  function setDesktopUI(shown) {
+    tileDesktop.classList.toggle('lit', !!shown);
+    const lbl = tileDesktop.querySelector('.q-l');
+    if (lbl) lbl.textContent = shown ? '恢复窗口' : '显示桌面';
+  }
+  try {
+    const t = Number(localStorage.getItem(DESK_SHOWN_KEY) || 0);
+    if (t && Date.now() - t < 1800000) setDesktopUI(true);
+    else if (t) localStorage.removeItem(DESK_SHOWN_KEY);
+  } catch (e) {}
+  tileDesktop.addEventListener('click', async () => {
+    const restore = tileDesktop.classList.contains('lit');
+    try {
+      const j = await post('/api/' + (restore ? 'restore_desktop' : 'show_desktop'));
+      if (!j.ok) { toast('执行失败：' + (j.error || '')); return; }
+      setDesktopUI(!restore);
+      try { restore ? localStorage.removeItem(DESK_SHOWN_KEY) : localStorage.setItem(DESK_SHOWN_KEY, String(Date.now())); } catch (e) {}
+      toast(restore ? '已恢复之前的窗口' : '已显示桌面 · 再点「恢复窗口」返回');
+    } catch (e) { toast('连接失败，请检查网络'); }
+  });
   // 米家开机卡绑定状态与配置弹层
   const miSheet = $('#mi-sheet');
   const miCode = $('#mi-code');
@@ -1848,7 +1887,7 @@
   document.querySelectorAll('[data-action]').forEach(btn => {
     const action = btn.dataset.action;
     if (action === 'screenshot') btn.addEventListener('click', screenshot);
-    else if (action === 'awake' || action === 'logout' || action === 'screen_off') return;
+    else if (action === 'awake' || action === 'logout' || action === 'screen_off' || action === 'taskmgr' || action === 'show_desktop') return;
     else btn.addEventListener('click', () => doAction(action));
   });
   // ===== 底部菜单栏：控制 / 统计 / 程序 / 设备 =====
@@ -2662,6 +2701,7 @@
       timerDeadline = timerRemain > 0 ? Date.now() + timerRemain * 1000 : 0;
       renderTimer();
       if (typeof setAwakeUI === 'function') setAwakeUI(j.awake);
+      if (typeof setTaskmgrUI === 'function') setTaskmgrUI(j.taskmgr);
       if (typeof setVolumeUI === 'function') setVolumeUI(j.volume);
       if (typeof setMediaUI === 'function') setMediaUI(j.media);
       if (typeof renderNet === 'function') renderNet(j.net);
@@ -2889,7 +2929,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.6' };
+  const RB_VER = { version: '3.7' };
   (function renderVersion() {
     let appVer = '';
     try {
