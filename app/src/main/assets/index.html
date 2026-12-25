@@ -593,7 +593,7 @@
   section[data-tab].act { display: block; }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
-    display: grid; grid-template-columns: repeat(4, 1fr);
+    display: grid; grid-template-columns: repeat(5, 1fr);
     padding: 7px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     background: rgba(248, 248, 250, .92);
     -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
@@ -852,6 +852,30 @@
   .live-detail:active { opacity: .6; }
   .link.on b { color: var(--blue); }
 
+  /* 文件互传（浏览 / 上传 / 下载） */
+  .file-card { padding: 0; overflow: hidden; }
+  .f-roots { display: flex; gap: 8px; overflow-x: auto; padding: 12px 12px 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .f-roots::-webkit-scrollbar { display: none; }
+  .f-root { flex: none; appearance: none; border: none; border-radius: 10px; padding: 8px 13px; font-size: 12.5px; font-weight: 600; color: var(--sub); background: rgba(120, 120, 128, .10); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .f-root.on { color: #fff; background: var(--blue); }
+  .f-bar { display: flex; align-items: center; gap: 8px; padding: 2px 12px 0; }
+  .f-parent { flex: none; appearance: none; border: none; background: none; padding: 5px 2px; display: inline-flex; align-items: center; gap: 1px; font-size: 12px; font-weight: 600; color: var(--blue); cursor: pointer; }
+  .f-parent svg { width: 14px; height: 14px; }
+  .f-parent[disabled] { color: var(--sub2); opacity: .6; }
+  .f-path { flex: 1; min-width: 0; font-size: 11px; color: var(--sub2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; font-variant-numeric: tabular-nums; }
+  .f-list { padding: 4px 0 8px; }
+  .f-item { display: flex; align-items: center; gap: 11px; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .f-item:active { background: rgba(120, 120, 128, .08); }
+  .f-item + .f-item { box-shadow: inset 0 1px 0 rgba(0, 0, 0, .05); }
+  .f-ico { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: rgba(0, 122, 255, .10); color: var(--blue); }
+  .f-ico.dir { background: rgba(255, 159, 10, .13); color: #ff9f0a; }
+  .f-ico svg { width: 17px; height: 17px; }
+  .f-tx { flex: 1; min-width: 0; }
+  .f-name { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .f-meta { margin-top: 2px; font-size: 11px; color: var(--sub2); font-variant-numeric: tabular-nums; }
+  .f-empty { padding: 26px 16px 30px; text-align: center; font-size: 12.5px; line-height: 1.6; color: var(--sub2); }
+  .f-note { margin: 10px 2px 0; font-size: 11.5px; line-height: 1.55; color: var(--sub2); }
+
   /* 设备页最底部：版本号 */
   .dev-ver-sec { margin-top: 26px; }
   .dev-ver-foot { text-align: center; font-size: 11px; font-weight: 500; color: var(--sub2); letter-spacing: .04em; line-height: 1.4; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity .15s; }
@@ -894,6 +918,7 @@
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></symbol>
     <symbol id="i-net" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></symbol>
     <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></symbol>
     <symbol id="i-temp" viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"/></symbol>
     <symbol id="i-monitor-off" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="13.5" rx="2.5"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="4" y1="20" x2="20" y2="4"/></symbol>
@@ -1170,6 +1195,23 @@
     </div>
   </section>
 
+  <section data-tab="files">
+    <div class="sec-title">
+      <span>文件互传</span>
+      <span class="sec-right"><span class="link" id="f-up"><svg class="i" style="width:14px;height:14px"><use href="#i-folder"/></svg>上传到这里</span></span>
+    </div>
+    <div class="card file-card">
+      <div class="f-roots" id="f-roots"></div>
+      <div class="f-bar" id="f-bar" hidden>
+        <button class="f-parent" id="f-parent" type="button"><svg class="i"><use href="#i-chev-l"/></svg>上一级</button>
+        <span class="f-path" id="f-path"></span>
+      </div>
+      <div class="f-list" id="f-list"></div>
+    </div>
+    <div class="f-note">只开放「桌面 / 下载 / 文档 / 图片 / 收件箱」五个位置；点文件即可下载到手机，点「上传到这里」把手机文件传到当前文件夹。</div>
+    <input type="file" id="f-input" multiple hidden>
+  </section>
+
   <section class="tab-first" data-tab="device">
     <div class="sec-title"><span>电脑配置信息</span><span class="stale-tag" id="dev-stale" hidden></span></div>
     <div class="dev-sys">
@@ -1255,6 +1297,7 @@
   <button class="tb on" data-tab="control"><svg class="i"><use href="#i-power"/></svg><span>控制</span></button>
   <button class="tb" data-tab="stats"><svg class="i"><use href="#i-cal"/></svg><span>统计</span></button>
   <button class="tb" data-tab="apps"><svg class="i"><use href="#i-apps"/></svg><span>程序</span></button>
+  <button class="tb" data-tab="files"><svg class="i"><use href="#i-folder"/></svg><span>文件</span></button>
   <button class="tb" data-tab="device"><svg class="i"><use href="#i-chip"/></svg><span>设备</span></button>
 </nav>
 
@@ -2190,7 +2233,7 @@
     else btn.addEventListener('click', () => doAction(action));
   });
   // ===== 底部菜单栏：控制 / 统计 / 程序 / 设备 =====
-  const TABS = ['control', 'stats', 'apps', 'device'];
+  const TABS = ['control', 'stats', 'apps', 'files', 'device'];
   function setTab(name, keepScroll) {
     if (TABS.indexOf(name) < 0) name = 'control';
     document.querySelectorAll('.wrap > section[data-tab]').forEach(sec => {
@@ -2200,6 +2243,12 @@
     try { localStorage.setItem('rb_tab', name); } catch (e) {}
     liveTab = name;
     liveChangeTab(name);
+    if (name === 'files') {
+      // 首次进入「文件」页才去拉目录，之后保留上次位置
+      let saved = '';
+      try { saved = localStorage.getItem(F_PATH_KEY) || ''; } catch (e) {}
+      fLoad(fLoaded ? fPath : saved);
+    }
     if (!keepScroll) window.scrollTo(0, 0);
   }
   $('#tabbar').addEventListener('click', e => {
@@ -3356,6 +3405,124 @@
     if (savedOn) liveStart();
   })();
 
+  // ===== 文件互传（浏览 / 上传 / 下载；服务端只开放固定根目录，越界路径会被拒绝） =====
+  const F_PATH_KEY = 'rb_f_path';
+  var fLoaded = false;
+  let fPath = '', fParent = '', fRoots = [];
+  function fSize(n) {
+    n = Number(n) || 0;
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return n + ' B';
+  }
+  function fTime(ts) {
+    const d = new Date((Number(ts) || 0) * 1000), n = new Date();
+    const hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    if (d.getFullYear() === n.getFullYear()) return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hm;
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function fRenderRoots() {
+    const box = $('#f-roots');
+    if (!box) return;
+    const cur = (fPath || '').toLowerCase();
+    box.innerHTML = fRoots.map(r => {
+      const rp = String(r.path || '').toLowerCase();
+      const on = cur && (cur === rp || cur.indexOf(rp + '\\') === 0);
+      return '<button class="f-root' + (on ? ' on' : '') + '" type="button" data-path="' + esc(r.path) + '">' + esc(r.name) + '</button>';
+    }).join('');
+  }
+  function fRenderList(items) {
+    const box = $('#f-list'), bar = $('#f-bar');
+    if (bar) bar.hidden = !fPath;
+    if (fPath) $('#f-path').textContent = fPath;
+    const up = $('#f-parent');
+    if (up) { up.disabled = !fParent; up.style.opacity = fParent ? '' : '.45'; }
+    if (!items.length) {
+      box.innerHTML = '<div class="f-empty">' + (fPath ? '这个文件夹是空的' : '选上面一个位置开始浏览') + '</div>';
+      return;
+    }
+    box.innerHTML = items.map(it => {
+      const ico = it.dir ? '#i-folder' : '#i-file';
+      const meta = it.dir ? '文件夹' : (fSize(it.size) + ' · ' + fTime(it.mtime));
+      return '<div class="f-item" data-path="' + esc(it.path || (fPath + '\\' + it.name)) + '" data-dir="' + (it.dir ? '1' : '0') + '">' +
+        '<span class="f-ico' + (it.dir ? ' dir' : '') + '"><svg class="i"><use href="' + ico + '"/></svg></span>' +
+        '<span class="f-tx"><span class="f-name">' + esc(it.name) + '</span><span class="f-meta">' + esc(meta) + '</span></span>' +
+        '</div>';
+    }).join('');
+  }
+  async function fLoad(path) {
+    const box = $('#f-list');
+    if (box) box.innerHTML = '<div class="f-empty">读取中…</div>';
+    try {
+      const r = await apiFetch('/api/files' + (path ? '?path=' + encodeURIComponent(path) : ''));
+      const j = await r.json();
+      if (!j.ok) {
+        if (box) box.innerHTML = '<div class="f-empty">' + esc(j.error || '读取失败') + '</div>';
+        return;
+      }
+      if (j.roots && j.roots.length) fRoots = j.roots;
+      fPath = j.path || '';
+      fParent = j.parent || '';
+      fLoaded = true;
+      try { localStorage.setItem(F_PATH_KEY, fPath); } catch (e) {}
+      fRenderRoots();
+      fRenderList(j.items || []);
+    } catch (e) {
+      if (box) box.innerHTML = '<div class="f-empty">连接失败，请检查网络</div>';
+    }
+  }
+  function fDownload(p, name) {
+    // 用 <a download> 触发：手机浏览器直接下载；App 内由安卓 DownloadManager 接管
+    const url = authImg('/api/download?path=' + encodeURIComponent(p));
+    const a = document.createElement('a');
+    a.href = url;
+    if (name) a.download = name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 800);
+    toast('开始下载：' + (name || '文件'));
+  }
+  async function fUpload(files) {
+    const list = Array.from(files || []);
+    if (!list.length) return;
+    if (!fPath) { toast('先选一个位置（或进入某个文件夹）再上传'); return; }
+    let done = 0, fail = 0;
+    for (const f of list) {
+      toast('上传中 ' + (done + fail + 1) + '/' + list.length + '：' + f.name);
+      try {
+        const url = '/api/upload?path=' + encodeURIComponent(fPath) + '&name=' + encodeURIComponent(f.name);
+        const r = await apiFetch(url, { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } });
+        const j = await r.json();
+        if (j.ok) done++;
+        else { fail++; toast('「' + f.name + '」失败：' + (j.error || '未知原因')); }
+      } catch (e) { fail++; toast('「' + f.name + '」上传失败'); }
+    }
+    toast(fail ? ('已上传 ' + done + ' 个，失败 ' + fail + ' 个') : ('已上传 ' + done + ' 个文件'));
+    fLoad(fPath);
+  }
+  (function bindFiles() {
+    const roots = $('#f-roots');
+    if (roots) roots.addEventListener('click', e => {
+      const b = e.target.closest('.f-root');
+      if (b) fLoad(b.dataset.path);
+    });
+    const list = $('#f-list');
+    if (list) list.addEventListener('click', e => {
+      const it = e.target.closest('.f-item');
+      if (!it) return;
+      if (it.dataset.dir === '1') fLoad(it.dataset.path);
+      else fDownload(it.dataset.path, (it.querySelector('.f-name') || {}).textContent);
+    });
+    const parent = $('#f-parent');
+    if (parent) parent.addEventListener('click', () => { if (fParent) fLoad(fParent); });
+    const up = $('#f-up'), input = $('#f-input');
+    if (up && input) up.addEventListener('click', () => input.click());
+    if (input) input.addEventListener('change', () => { fUpload(input.files); input.value = ''; });
+    window.__fLoad = fLoad;
+  })();
+
   loadApps();
   // 初始化底部菜单栏（记住上次停留的分区，默认「控制」）
   var initTab = 'control';
@@ -3373,7 +3540,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.11' };
+  const RB_VER = { version: '3.12' };
   (function renderVersion() {
     let appVer = '';
     try {

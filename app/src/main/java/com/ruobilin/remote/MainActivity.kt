@@ -3,12 +3,15 @@ package com.ruobilin.remote
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -20,6 +23,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -61,6 +66,8 @@ class MainActivity : Activity() {
         private const val OFFLINE_POLL_MS = 800L
         private const val OFFLINE_PROBE_TIMEOUT_MS = 700
         private const val REQ_WRITE = 1001
+        /** 文件互传：网页 <input type="file"> 触发的选文件请求码。 */
+        private const val REQ_FILE_PICK = 1002
         // 网络唤醒（WoL）：电脑网卡 Realtek Gaming 2.5GbE 的 MAC 与局域网地址
         private const val WOL_MAC = "10-FF-E0-C2-EE-5C"
         private const val WOL_BROADCAST = "192.168.1.255"
@@ -99,6 +106,8 @@ class MainActivity : Activity() {
     private var apiBase = ""
     /** Android 9 及以下保存截图前等待存储权限的结果。 */
     private var pendingSave: Pair<String, String>? = null
+    /** 文件互传：<input type="file"> 选完文件后回传给网页的回调（WebView 默认不支持选文件）。 */
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
     @Volatile
     private var probeSeq = 0
@@ -171,7 +180,8 @@ class MainActivity : Activity() {
             settings.useWideViewPort = true
             // 本地页面（file:///android_asset/index.html）需要读资产文件，并允许跨源请求电脑接口
             settings.allowFileAccess = true
-            settings.allowContentAccess = false
+            // 文件互传：选文件返回的是 content:// URI，WebView 必须允许读 content 才能上传
+            settings.allowContentAccess = true
             @Suppress("DEPRECATION")
             settings.allowUniversalAccessFromFileURLs = true
         }
@@ -203,6 +213,31 @@ class MainActivity : Activity() {
                     webView.post { if (!destroyed) webView.loadUrl(LOCAL_PAGE) }
                 }
             }
+        }
+        // ---------- 文件互传：WebView 内选文件（上传）与下载 ----------
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams
+            ): Boolean {
+                fileChooserCallback?.onReceiveValue(null)
+                fileChooserCallback = callback
+                return try {
+                    val intent = params.createIntent()
+                    intent.addCategory(Intent.CATEGORY_OPENABLE)
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    startActivityForResult(intent, REQ_FILE_PICK)
+                    true
+                } catch (e: Exception) {
+                    fileChooserCallback = null
+                    false
+                }
+            }
+        }
+        // 点网页里的文件：交给系统下载管理器存到手机「下载」目录
+        webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            downloadToPhone(url, contentDisposition, mimeType)
         }
         // ---------- 下拉刷新：WebView 外包一层 SwipeRefreshLayout ----------
         swipe = SwipeRefreshLayout(this).apply {
@@ -765,6 +800,58 @@ class MainActivity : Activity() {
             "已保存到手机相册（Pictures/若比邻）"
         } catch (e: Exception) {
             "保存失败：" + (e.message ?: "")
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_FILE_PICK) return
+        val cb = fileChooserCallback
+        fileChooserCallback = null
+        if (cb == null) return
+        var uris: Array<Uri>? = null
+        if (resultCode == RESULT_OK && data != null) {
+            val clip = data.clipData
+            uris = if (clip != null && clip.itemCount > 0) {
+                Array(clip.itemCount) { clip.getItemAt(it).uri }
+            } else {
+                data.data?.let { arrayOf(it) }
+            }
+        }
+        cb.onReceiveValue(uris)
+    }
+
+    /** 文件互传下载：交给系统 DownloadManager。Android 10+ 直接存「下载」目录；更老的系统存 App 专属目录（免存储权限）。 */
+    private fun downloadToPhone(url: String, contentDisposition: String?, mimeType: String?) {
+        try {
+            var name = ""
+            if (!contentDisposition.isNullOrEmpty()) {
+                val star = Regex("filename\\*\\s*=\\s*UTF-8''([^;]+)", RegexOption.IGNORE_CASE)
+                    .find(contentDisposition)
+                if (star != null) {
+                    name = Uri.decode(star.groupValues[1].trim())
+                } else {
+                    val plain = Regex("filename\\s*=\\s*\"?([^\";]+)", RegexOption.IGNORE_CASE)
+                        .find(contentDisposition)
+                    if (plain != null) name = plain.groupValues[1].trim()
+                }
+            }
+            if (name.isEmpty()) name = Uri.parse(url).lastPathSegment?.substringAfterLast('/').orEmpty()
+            if (name.isEmpty()) name = "ruobilin-file"
+            val req = DownloadManager.Request(Uri.parse(url))
+                .setTitle(name)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            if (!mimeType.isNullOrEmpty()) req.setMimeType(mimeType)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+            } else {
+                req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
+            }
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            dm.enqueue(req)
+            Toast.makeText(this, "开始下载：$name", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "下载失败：" + (e.message ?: "未知原因"), Toast.LENGTH_LONG).show()
         }
     }
 
