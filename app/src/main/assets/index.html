@@ -862,7 +862,7 @@
   .f-parent { flex: none; appearance: none; border: none; background: none; padding: 5px 2px; display: inline-flex; align-items: center; gap: 1px; font-size: 12px; font-weight: 600; color: var(--blue); cursor: pointer; }
   .f-parent svg { width: 14px; height: 14px; }
   .f-parent[disabled] { color: var(--sub2); opacity: .6; }
-  .f-path { flex: 1; min-width: 0; font-size: 11px; color: var(--sub2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; font-variant-numeric: tabular-nums; }
+  .f-path { flex: 1; min-width: 0; font-size: 11px; color: var(--sub2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; font-variant-numeric: tabular-nums; }
   .f-list { padding: 4px 0 8px; }
   .f-item { display: flex; align-items: center; gap: 11px; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .f-item:active { background: rgba(120, 120, 128, .08); }
@@ -3432,10 +3432,24 @@
       return '<button class="f-root' + (on ? ' on' : '') + '" type="button" data-path="' + esc(r.path) + '">' + esc(r.name) + '</button>';
     }).join('');
   }
+  function fNicePath(p) {
+    if (!p) return '';
+    const low = p.toLowerCase();
+    for (const r of fRoots) {
+      const rp = String(r.path || '').toLowerCase();
+      if (!rp) continue;
+      if (low === rp) return r.name;
+      if (low.indexOf(rp + '\\') === 0) {
+        const rest = p.slice(r.path.length + 1).split('\\').filter(Boolean);
+        return [r.name].concat(rest).join(' \u203a ');
+      }
+    }
+    return p;
+  }
   function fRenderList(items) {
     const box = $('#f-list'), bar = $('#f-bar');
     if (bar) bar.hidden = !fPath;
-    if (fPath) $('#f-path').textContent = fPath;
+    if (fPath) $('#f-path').textContent = fNicePath(fPath);
     const up = $('#f-parent');
     if (up) { up.disabled = !fParent; up.style.opacity = fParent ? '' : '.45'; }
     if (!items.length) {
@@ -3540,7 +3554,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.12' };
+  const RB_VER = { version: '3.13' };
   (function renderVersion() {
     let appVer = '';
     try {

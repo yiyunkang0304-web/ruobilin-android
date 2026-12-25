@@ -58,27 +58,28 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v3.12.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v3.13.apk
           ls -lh dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruobilin-debug-apk
-          path: dist/ruobilin-v3.12.apk
+          path: dist/ruobilin-v3.13.apk
           if-no-files-found: error
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.12
-          name: 若比邻 v3.12（安卓安装包）
+          tag_name: v3.13
+          name: 若比邻 v3.13（安卓安装包）
           body: |
             若比邻·远程控制 安卓 App（WebView 套壳，固定签名，可直接安装）
 
             - 默认自动探测地址：http://192.168.1.3:8000（局域网）→ http://100.106.93.122:8000（Tailscale）
             - 首次打开输入访问密码登录，登录一次后记住
             - 下拉刷新；截图支持全屏查看、缩放并保存到手机相册
+            - v3.13 文件分区细节修正：路径显示改成「收件箱 › 子文件夹」这种好读的形式（原来是整条 Windows 路径被截断成乱糟糟的左省略），其它与 v3.12 一致
             - v3.12 文件互传：新增「文件」分区——手机可浏览电脑的 桌面 / 下载 / 文档 / 图片 / 收件箱，点文件直接下载到手机「下载」目录，点「上传到这里」把手机里的照片、文档传到当前文件夹（重名自动加序号，不覆盖）；只开放这五个位置，其它路径一律拒绝
             - v3.11 低频实时画面：控制页新增「实时画面」卡片，手机上点「开启」就能每隔 3/5/10 秒自动看到电脑当前画面（默认 5 秒）；画面由电脑端按需截屏并压到手机宽度（单帧约 30 KB，比整屏截图小 19 倍），页面不可见或切走分区时自动暂停，连续看 15 分钟自动停止省电；点画面或「大图」按钮仍可截一张全屏原图放大看
             - v3.10 深色模式：设备页底部新增「外观」选择（跟随系统 / 浅色 / 深色），选完立即生效并记住；默认跟随手机深色设置，深色下状态栏、导航栏与页面底色一起变黑，登录页、弹窗、音量条、开机统计、日历热度、程序列表全部适配（原有浅色样式不变）
@@ -111,6 +112,6 @@ jobs:
             - v1.9 电脑关机后保留当前网页并把「电源控制」按钮切为绿色「开机」，点击即可远程唤醒
             - v1.9 设备页底部显示版本号，状态栏与页面风格统一
             - 米家开机卡配置码仅在设备页导入一次，凭据只存手机 App 私有目录
-            - 安装包：ruobilin-v3.12.apk（下载后点开安装，允许未知来源即可）
-          files: dist/ruobilin-v3.12.apk
+            - 安装包：ruobilin-v3.13.apk（下载后点开安装，允许未知来源即可）
+          files: dist/ruobilin-v3.13.apk
           make_latest: true
