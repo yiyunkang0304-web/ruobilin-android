@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.media.MediaScannerConnection
 import android.os.Build
@@ -47,6 +48,8 @@ class MainActivity : Activity() {
     companion object {
         private const val PREFS_NAME = "ruobilin_prefs"
         private const val KEY_URL = "saved_url"
+        /** 网页当前配色是否深色（冷启动时先按它铺底色，避免闪白）。 */
+        private const val KEY_DARK = "theme_dark"
         private const val KEY_ONLINE = "pc_online"
         private const val DEFAULT_LAN = "http://192.168.1.3:8000"
         private const val DEFAULT_TAILSCALE = "http://100.106.93.122:8000"
@@ -81,7 +84,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private val bgColor = Color.parseColor("#f2f2f7")
+    private var bgColor = Color.parseColor("#f2f2f7")
     private val accentColor = Color.parseColor("#007aff")
 
     private lateinit var webView: WebView
@@ -122,13 +125,35 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun setupWindow() {
-        window.statusBarColor = bgColor
-        window.navigationBarColor = bgColor
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        // 主题：优先用上次网页选择的结果，没有记录就跟随系统深色设置（避免深色系统下冷启动闪白）
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val dark = if (prefs.contains(KEY_DARK)) prefs.getBoolean(KEY_DARK, false) else isSystemDark()
+        applyDarkChrome(dark)
+    }
+
+    /** 系统当前是否处于深色模式（Android 10+ 深色模式为 true）。 */
+    private fun isSystemDark(): Boolean {
+        val mode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return mode == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    /** 网页切换主题时同步状态栏 / 导航栏 / WebView / 下拉刷新底色，避免顶部和底部露出白边。 */
+    @Suppress("DEPRECATION")
+    private fun applyDarkChrome(dark: Boolean) {
+        if (destroyed) return
+        bgColor = Color.parseColor(if (dark) "#000000" else "#f2f2f7")
+        window.statusBarColor = bgColor
+        window.navigationBarColor = bgColor
+        window.decorView.systemUiVisibility = if (dark) 0 else
+            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        if (this::webView.isInitialized) webView.setBackgroundColor(bgColor)
+        if (this::swipe.isInitialized) {
+            swipe.setBackgroundColor(bgColor)
+            swipe.setProgressBackgroundColorSchemeColor(if (dark) Color.parseColor("#1c1c1e") else Color.WHITE)
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -183,7 +208,7 @@ class MainActivity : Activity() {
         swipe = SwipeRefreshLayout(this).apply {
             setBackgroundColor(bgColor)
             setColorSchemeColors(accentColor)
-            setProgressBackgroundColorSchemeColor(Color.WHITE)
+            setProgressBackgroundColorSchemeColor(bgColor)
             isEnabled = false
             setOnRefreshListener {
                 if (pcOnline) webView.reload()
@@ -585,6 +610,17 @@ class MainActivity : Activity() {
         /** 网页调用电脑接口时带的鉴权令牌（与服务端 AUTH_TOKEN 一致），免去 Cookie 跨源问题。 */
         @JavascriptInterface
         fun apiToken(): String = makeToken()
+
+        /** 网页「跟随系统」用它判断系统深浅色：Android 10+ 深色模式下为 true。 */
+        @JavascriptInterface
+        fun systemDark(): Boolean = isSystemDark()
+
+        /** 网页切换深色/浅色：记住选择并同步系统栏与 WebView 底色。 */
+        @JavascriptInterface
+        fun setDark(dark: Boolean) {
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_DARK, dark).apply()
+            mainHandler.post { applyDarkChrome(dark) }
+        }
 
         /** 网页设备页点版本号：手动检查并更新 App。 */
         @JavascriptInterface

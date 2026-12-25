@@ -6,6 +6,23 @@
 <title>若比邻·远程控制</title>
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#f2f2f7">
+<script>
+  /* 首屏渲染前定好主题，避免深色模式下先闪一帧白底 */
+  (function () {
+    try {
+      var mode = localStorage.getItem('rb_theme');
+      var dark = false;
+      if (mode === 'dark') dark = true;
+      else if (mode !== 'light') {
+        if (window.AndroidBridge && typeof AndroidBridge.systemDark === 'function') dark = !!AndroidBridge.systemDark();
+        else dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      }
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', dark ? '#000000' : '#f2f2f7');
+    } catch (e) {}
+  })();
+</script>
 <meta name="application-name" content="若比邻">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -674,6 +691,155 @@
   .mi-input { width: 100%; box-sizing: border-box; resize: none; border: 1.5px solid rgba(0, 0, 0, .08); border-radius: 14px; background: #f4f4f8; padding: 10px 12px; font-size: 12px; line-height: 1.45; color: var(--text); outline: none; margin-bottom: 12px; }
   .mi-input:focus { border-color: #34c759; background: #fff; }
 
+  /* ===== 深色模式：由 <html data-theme="dark"> 驱动（跟随系统 / 手动切换） ===== */
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #000000;
+    --card: #1c1c1e;
+    --text: #f2f2f7;
+    --sub: #9a9aa0;
+    --sub2: #8b8b91;
+    --sep: rgba(84, 84, 88, .55);
+    --blue: #0a84ff;
+    --green: #30d158;
+    --orange: #ff9f0a;
+    --red: #ff453a;
+    --indigo: #5e5ce6;
+    --teal: #40c8e0;
+    --purple: #bf5af2;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 12px 30px -16px rgba(0, 0, 0, .9);
+  }
+  html[data-theme="dark"] body {
+    background:
+      linear-gradient(180deg, #000000 0px, #000000 32px, rgba(0, 0, 0, 0) 130px),
+      radial-gradient(900px 420px at 85% -8%, rgba(30, 62, 108, .55) 0%, rgba(30, 62, 108, 0) 62%),
+      #000000;
+  }
+  /* 卡片与浅色渐变面板 */
+  html[data-theme="dark"] .card,
+  html[data-theme="dark"] .tile,
+  html[data-theme="dark"] .quick-card,
+  html[data-theme="dark"] .spec,
+  html[data-theme="dark"] .app,
+  html[data-theme="dark"] .power-card { border-color: rgba(255, 255, 255, .07); }
+  html[data-theme="dark"] .power-card { background: linear-gradient(180deg, #1f1f22 0%, #171719 100%); box-shadow: 0 1px 2px rgba(0, 0, 0, .6), 0 20px 40px -26px rgba(0, 0, 0, .95); }
+  html[data-theme="dark"] .dev-sys { background: linear-gradient(180deg, #1f1f22 0%, #16181c 100%); box-shadow: 0 1px 2px rgba(0, 0, 0, .6), 0 20px 40px -26px rgba(0, 0, 0, .95); }
+  html[data-theme="dark"] .tile:active,
+  html[data-theme="dark"] .app:active,
+  html[data-theme="dark"] .wk-row:active { background: #2c2c2e; }
+  html[data-theme="dark"] .q-hero-btn.shot { background: linear-gradient(160deg, #1e2126 0%, #171a1f 100%); border-color: rgba(10, 132, 255, .30); }
+  html[data-theme="dark"] .q-hero-btn.plug { background: linear-gradient(160deg, #1b211d 0%, #161e19 100%); border-color: rgba(48, 209, 88, .30); }
+  html[data-theme="dark"] .q-ico { background: rgba(255, 255, 255, .10); }
+  /* 灰色填充块统一提亮（输入框、分段、圆钮、日历格等） */
+  html[data-theme="dark"] .seg,
+  html[data-theme="dark"] .field,
+  html[data-theme="dark"] .btn-ghost,
+  html[data-theme="dark"] .mbtn:not(.primary),
+  html[data-theme="dark"] .vbtn,
+  html[data-theme="dark"] .ms-badge,
+  html[data-theme="dark"] .media-state.none .ms-badge,
+  html[data-theme="dark"] .media-state.unknown .ms-badge,
+  html[data-theme="dark"] .proc-ico,
+  html[data-theme="dark"] .cal-arrow,
+  html[data-theme="dark"] .cal-detail,
+  html[data-theme="dark"] .cal-cell:not(.blank):not(.future):not(.sel):not([data-lv]),
+  html[data-theme="dark"] .htile,
+  html[data-theme="dark"] .boot-cfg .bcfg-in,
+  html[data-theme="dark"] .q-mini .q-item,
+  html[data-theme="dark"] .timer-chips button,
+  html[data-theme="dark"] .tc-val,
+  html[data-theme="dark"] .mi-input,
+  html[data-theme="dark"] .mi-badge,
+  html[data-theme="dark"] .mi-btn-sub { background: #2c2c2e; }
+  html[data-theme="dark"] .seg button.on { background: #48484a; color: #5ab0ff; }
+  html[data-theme="dark"] .mbtn:active,
+  html[data-theme="dark"] .vbtn:active,
+  html[data-theme="dark"] .cal-arrow:active,
+  html[data-theme="dark"] .mi-input:focus { background: #3a3a3c; }
+  html[data-theme="dark"] .disk .bar,
+  html[data-theme="dark"] .vol-bar { background: #3a3a3c; }
+  html[data-theme="dark"] .q-switch { background: #3a3a3c; }
+  html[data-theme="dark"] .vol-thumb { background: #ebebf0; box-shadow: 0 1px 5px rgba(0, 0, 0, .7), 0 0 0 .5px rgba(255, 255, 255, .12); }
+  html[data-theme="dark"] .picker-shell { background: linear-gradient(180deg, #232326, #1b1b1e); }
+  html[data-theme="dark"] .wheel-band { background: rgba(255, 255, 255, .08); box-shadow: none; }
+  html[data-theme="dark"] .tc-panel { background: #1c1c1e; }
+  html[data-theme="dark"] .ta-cancel { background: #2c2c2e; }
+  html[data-theme="dark"] .tabbar { background: rgba(22, 22, 24, .90); border-top-color: rgba(255, 255, 255, .08); }
+  html[data-theme="dark"] #toast { background: rgba(58, 58, 60, .95); }
+  html[data-theme="dark"] .alert { background: rgba(44, 44, 46, .96); }
+  html[data-theme="dark"] .alert-msg { color: #c7c7cc; }
+  html[data-theme="dark"] .alert-actions button:active { background: rgba(255, 255, 255, .08); }
+  /* 米家开机卡面板 */
+  html[data-theme="dark"] .mi-hero { background: linear-gradient(160deg, #1c211d 0%, #16211a 100%); }
+  html[data-theme="dark"] .mi-hero-meta span { color: #6fcf8a; background: rgba(48, 209, 88, .12); }
+  html[data-theme="dark"] .mi-badge.on { color: #30d158; }
+  html[data-theme="dark"] .mi-input { border-color: rgba(255, 255, 255, .12); }
+  /* 功率/电量面板里的深琥珀文字在深色底上看不清 */
+  html[data-theme="dark"] .ps-focus { background: linear-gradient(118deg, #2b2110 0%, #3a2a12 100%); }
+  html[data-theme="dark"] .ps-focus-k,
+  html[data-theme="dark"] .psw-sum,
+  html[data-theme="dark"] .ps-off-note { color: #ffcc66; }
+  html[data-theme="dark"] .net-st.on,
+  html[data-theme="dark"] .mc-delta.down { color: #30d158; }
+  html[data-theme="dark"] .q-mini .q-l,
+  html[data-theme="dark"] .ps-chip .v { color: #d1d1d6; }
+  html[data-theme="dark"] .bc-s .n,
+  html[data-theme="dark"] .bc-s .c { color: #a1a1a6; }
+  html[data-theme="dark"] .bc-s .d,
+  html[data-theme="dark"] .boot-cfg .bcfg-dot { color: #636366; }
+  html[data-theme="dark"] .hero .sub.offline .pulse,
+  html[data-theme="dark"] .power-state.off .ps-dot,
+  html[data-theme="dark"] .ps-state::before { background: #636366; }
+  html[data-theme="dark"] .net-ico.off { background: #3a3a3c; }
+  html[data-theme="dark"] .q-mini .q-item.on::after,
+  html[data-theme="dark"] .q-mini .q-item.lit::after { box-shadow: 0 0 0 1.5px #2c2c2e; }
+  /* 程序图标：浅色粉底在深色下发白，压暗一档 */
+  html[data-theme="dark"] .app-ico {
+    background: linear-gradient(165deg, hsl(var(--h, 212), 42%, 26%) 0%, hsl(var(--h, 212), 42%, 17%) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), 0 7px 14px -8px rgba(0, 0, 0, .6);
+  }
+
+  html[data-theme="dark"] .ps-chip { background: #2c2c2e; }
+  html[data-theme="dark"] .ps-chip.on { background: rgba(48, 176, 199, .20); }
+  html[data-theme="dark"] .ps-chip.warn { background: rgba(255, 159, 10, .18); }
+  html[data-theme="dark"] .ps-chip.warn .v { color: #ffb340; }
+  html[data-theme="dark"] .psw-col.zero i { background: #34343a; }
+  html[data-theme="dark"] .psw-col.today.zero i { background: #3d4048; }
+  html[data-theme="dark"] .mc-cmp { background: #2a2b31; }
+  html[data-theme="dark"] .mc-bar { background: #3a3c44; }
+  /* 保留选中 / 热度等语义色，只把底色换成深色版本 */
+  html[data-theme="dark"] .cal-cell[data-lv="1"] { background: rgba(10, 132, 255, .16); }
+  html[data-theme="dark"] .cal-cell[data-lv="2"] { background: rgba(10, 132, 255, .24); }
+  html[data-theme="dark"] .cal-cell[data-lv="3"] { background: rgba(10, 132, 255, .34); }
+  html[data-theme="dark"] .cal-cell[data-lv="4"] { background: rgba(10, 132, 255, .46); }
+  html[data-theme="dark"] .cal-cell[data-lv="5"] { background: rgba(10, 132, 255, .58); }
+  html[data-theme="dark"] .cal-cell[data-lv="4"] .ch,
+  html[data-theme="dark"] .cal-cell[data-lv="4"] .cd { color: #eaf2ff; }
+  html[data-theme="dark"] .cal-cell[data-lv="5"] .ch,
+  html[data-theme="dark"] .cal-cell[data-lv="5"] .cd { color: #ffffff; }
+  html[data-theme="dark"] .htile.cur { background: rgba(10, 132, 255, .20); box-shadow: inset 0 0 0 1.5px rgba(10, 132, 255, .55); }
+  html[data-theme="dark"] .q-mini .q-item.on { background: rgba(48, 176, 199, .20); }
+  html[data-theme="dark"] .q-mini .q-item.lit { background: rgba(94, 94, 232, .22); }
+  html[data-theme="dark"] .plbl { color: #d1d1d6; }
+  /* 开机统计卡：深靛蓝数字在纯黑上看不见 */
+  html[data-theme="dark"] .bh-k { color: #a5a3ea; }
+  html[data-theme="dark"] .bh-v { color: #dcdcff; }
+  html[data-theme="dark"] .bh-v .pfx { color: #a5a3ea; }
+  html[data-theme="dark"] .bh-v.none { color: #a5a3ea; }
+  html[data-theme="dark"] .bh-v.off { color: #8e8dab; }
+  html[data-theme="dark"] .bc-kwh { color: #a8a6ff; }
+  html[data-theme="dark"] .bc-kwh .u { color: #9b99d8; }
+  html[data-theme="dark"] .ps-focus-c b { color: #ffcc66; }
+  html[data-theme="dark"] .ps-focus-c span { color: #d9a05f; }
+  html[data-theme="dark"] .ps-chip.on .v { color: #4fd0e6; }
+  html[data-theme="dark"] .media-state.playing .ms-badge { color: #5bd97a; }
+  html[data-theme="dark"] .media-state.paused .ms-badge { color: #ffb340; }
+
+  /* 外观选择（设备页底部：跟随系统 / 浅色 / 深色） */
+  .seg.seg3 { grid-template-columns: repeat(3, 1fr); }
+  .theme-note { margin-top: 10px; padding: 0 2px; font-size: 11.5px; line-height: 1.5; color: var(--sub); }
+  .theme-note b { color: var(--text); font-weight: 600; }
+
   /* 设备页最底部：版本号 */
   .dev-ver-sec { margin-top: 26px; }
   .dev-ver-foot { text-align: center; font-size: 11px; font-weight: 500; color: var(--sub2); letter-spacing: .04em; line-height: 1.4; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity .15s; }
@@ -1031,6 +1197,18 @@
         <button class="mi-btn-main" id="mi-setup" type="button">绑定开机卡</button>
         <button class="mi-btn-sub" id="mi-clear" type="button" hidden>解绑</button>
       </div>
+    </div>
+  </section>
+
+  <section data-tab="device">
+    <div class="sec-title"><span>外观</span></div>
+    <div class="card pad">
+      <div class="seg seg3" id="theme-seg" role="group" aria-label="界面配色">
+        <button type="button" data-theme-mode="auto" class="on">跟随系统</button>
+        <button type="button" data-theme-mode="light">浅色</button>
+        <button type="button" data-theme-mode="dark">深色</button>
+      </div>
+      <div class="theme-note">「跟随系统」会随手机深色设置自动切换；选择后立即生效并记住。</div>
     </div>
   </section>
 
@@ -2999,6 +3177,45 @@
   }
   $('#refresh-proc').addEventListener('click', () => loadProcs(true));
 
+  // ===== 外观：浅色 / 深色 / 跟随系统（localStorage: rb_theme）=====
+  const THEME_KEY = 'rb_theme';
+  const themeMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function themeMode() {
+    try { const v = localStorage.getItem(THEME_KEY); if (v === 'light' || v === 'dark') return v; } catch (e) {}
+    return 'auto';
+  }
+  function systemDark() {
+    try {
+      if (window.AndroidBridge && typeof AndroidBridge.systemDark === 'function') return !!AndroidBridge.systemDark();
+    } catch (e) {}
+    return !!(themeMq && themeMq.matches);
+  }
+  function themeDark() { const m = themeMode(); return m === 'auto' ? systemDark() : (m === 'dark'); }
+  function applyTheme() {
+    const dark = themeDark();
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#000000' : '#f2f2f7');
+    const seg = $('#theme-seg');
+    if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.themeMode === themeMode()));
+    try { if (window.AndroidBridge && typeof AndroidBridge.setDark === 'function') AndroidBridge.setDark(dark); } catch (e) {}
+  }
+  (function bindTheme() {
+    const seg = $('#theme-seg');
+    if (seg) seg.addEventListener('click', e => {
+      const b = e.target.closest('button[data-theme-mode]');
+      if (!b) return;
+      try { localStorage.setItem(THEME_KEY, b.dataset.themeMode); } catch (e) {}
+      applyTheme();
+    });
+    if (themeMq) {
+      const onChange = () => { if (themeMode() === 'auto') applyTheme(); };
+      if (themeMq.addEventListener) themeMq.addEventListener('change', onChange);
+      else if (themeMq.addListener) themeMq.addListener(onChange);
+    }
+    applyTheme();
+  })();
+
   loadApps();
   // 初始化底部菜单栏（记住上次停留的分区，默认「控制」）
   var initTab = 'control';
@@ -3016,7 +3233,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.9' };
+  const RB_VER = { version: '3.10' };
   (function renderVersion() {
     let appVer = '';
     try {

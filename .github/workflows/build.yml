@@ -58,27 +58,28 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v3.9.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v3.10.apk
           ls -lh dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruobilin-debug-apk
-          path: dist/ruobilin-v3.9.apk
+          path: dist/ruobilin-v3.10.apk
           if-no-files-found: error
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.9
-          name: 若比邻 v3.9（安卓安装包）
+          tag_name: v3.10
+          name: 若比邻 v3.10（安卓安装包）
           body: |
             若比邻·远程控制 安卓 App（WebView 套壳，固定签名，可直接安装）
 
             - 默认自动探测地址：http://192.168.1.3:8000（局域网）→ http://100.106.93.122:8000（Tailscale）
             - 首次打开输入访问密码登录，登录一次后记住
             - 下拉刷新；截图支持全屏查看、缩放并保存到手机相册
+            - v3.10 深色模式：设备页底部新增「外观」选择（跟随系统 / 浅色 / 深色），选完立即生效并记住；默认跟随手机深色设置，深色下状态栏、导航栏与页面底色一起变黑，登录页、弹窗、音量条、开机统计、日历热度、程序列表全部适配（原有浅色样式不变）
             - v3.9 音量条可点可拖：在音量条上点一下或按住拖动就能设到想要的百分比（松手即生效，3 秒状态轮询不会把滑块拉回去），音量 －/静音/＋ 按钮继续保留；电脑端新增 /api/volume 绝对音量接口。登录失败限流：同一设备 10 分钟内密码错 5 次锁 10 分钟（错了会提示还剩几次），全站 10 分钟内错 30 次也锁 10 分钟。新增服务看门狗：计划任务 RB_Watchdog 每 5 分钟检查 8000 端口，服务意外退出会自动拉起
             - v3.8 修复检查更新下载失败 HTTP 502：电脑端下载安装包改走 GitHub API 附件直链（绕开 github.com 网页被代理 502），并缓存已下载的 APK；手机端下载失败自动重试一次，提示改为显示具体原因
             - v3.7 快捷操作全部可恢复：任务管理器打开后按钮变「关闭管理器」，再点退出（按电脑实际进程状态每 3 秒回显）；显示桌面最小化全部窗口后按钮变「恢复窗口」，再点恢复原窗口（新增 /api/restore_desktop、/api/taskmgr_close，/api/status 增 taskmgr 字段）
@@ -108,6 +109,6 @@ jobs:
             - v1.9 电脑关机后保留当前网页并把「电源控制」按钮切为绿色「开机」，点击即可远程唤醒
             - v1.9 设备页底部显示版本号，状态栏与页面风格统一
             - 米家开机卡配置码仅在设备页导入一次，凭据只存手机 App 私有目录
-            - 安装包：ruobilin-v3.9.apk（下载后点开安装，允许未知来源即可）
-          files: dist/ruobilin-v3.9.apk
+            - 安装包：ruobilin-v3.10.apk（下载后点开安装，允许未知来源即可）
+          files: dist/ruobilin-v3.10.apk
           make_latest: true

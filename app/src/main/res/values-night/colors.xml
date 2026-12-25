@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 系统深色模式下的窗口底色：App 冷启动铺黑底，避免先闪一帧白 -->
+    <color name="bg">#000000</color>
+    <color name="text">#f2f2f7</color>
+</resources>
