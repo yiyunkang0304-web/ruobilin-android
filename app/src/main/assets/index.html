@@ -455,8 +455,6 @@
   .spec-v { margin-top: 5px; font-size: 14.5px; font-weight: 700; letter-spacing: -.2px; line-height: 1.3; word-break: break-word; }
   .spec.full .spec-v { font-size: 15px; }
   .spec-s { margin-top: 3px; font-size: 11.5px; font-weight: 500; color: var(--sub); line-height: 1.35; font-variant-numeric: tabular-nums; word-break: break-word; }
-  .spec-bar { height: 5px; margin-top: 8px; border-radius: 3px; background: #ececf0; overflow: hidden; }
-  .spec-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #5ac8fa, #007aff); transition: width .3s ease; }
   .dev-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 20px 6px 9px; font-size: 13px; font-weight: 600; color: var(--sub); letter-spacing: .02em; }
   .dev-sec .sum { font-size: 12px; font-weight: 500; color: var(--sub2); font-variant-numeric: tabular-nums; }
   /* 网络卡片（设备页） */
@@ -2526,13 +2524,25 @@
     return mhz >= 1000 ? (mhz / 1000).toFixed(2) + ' GHz' : Math.round(mhz) + ' MHz';
   }
   // ===== 设备信息（概览卡 + 硬件规格格 + 存储） =====
-  function specTile(k, v, s, full, barPct) {
+  function specTile(k, v, s, full) {
     return '<div class="spec' + (full ? ' full' : '') + '">' +
       '<div class="spec-k">' + esc(k) + '</div>' +
       '<div class="spec-v">' + esc(v) + '</div>' +
       (s ? '<div class="spec-s">' + esc(s) + '</div>' : '') +
-      (barPct != null ? '<div class="spec-bar"><i style="width:' + Math.max(0, Math.min(100, Number(barPct) || 0)) + '%"></i></div>' : '') +
       '</div>';
+  }
+  // 内存总容量：按标称容量取整显示（32 GB 条实际可见 31.8 GB → 32 GB），不展示实时占用
+  function fmtMemCap(mb) {
+    mb = Number(mb || 0);
+    if (!mb) return '--';
+    const gb = mb / 1024;
+    if (gb >= 1024) return (gb / 1024).toFixed(gb >= 10240 ? 0 : 1) + ' TB';
+    return Math.max(1, Math.round(gb)) + ' GB';
+  }
+  // 内存条配置副行：多条同容量时显示「16 GB × 2」（单条或混插不显示）
+  function memSub(i) {
+    const n = Number(i && i.mem_modules || 0), per = Number(i && i.mem_module_gb || 0);
+    return (n >= 2 && per > 0) ? (per + ' GB × ' + n) : '';
   }
   function renderConfig() {
     const i = lastInfo || {};
@@ -2545,7 +2555,6 @@
     $('#dev-threads').textContent = (i.thread_count || i.thread_count === 0) ? Number(i.thread_count).toLocaleString() : '--';
     $('#dev-uptime').textContent = (i.uptime_seconds == null) ? '--' : fmtDur(i.uptime_seconds, true);
 
-    const memPct = Number(i.mem_percent || 0);
     let dispMain = String(i.display || '');
     let dispSub = '';
     const dm = dispMain.match(/^([^@]+?)\s*@\s*(.+)$/);
@@ -2558,12 +2567,11 @@
     const gpuSub = [];
     if (i.gpu_vram_mb) gpuSub.push('显存 ' + fmtSize(Number(i.gpu_vram_mb) / 1024));
     if (i.gpu_driver) gpuSub.push('驱动 ' + i.gpu_driver);
-    const memSub = '已用 ' + (memPct ? memPct + '%' : '--') + (i.mem_used_mb ? ' · ' + fmtSize(fmtGB(i.mem_used_mb)) : '');
 
     $('#dev-grid').innerHTML =
       specTile('处理器', i.cpu_name || '--', cpuSub.join(' · '), true) +
       specTile('显卡', i.gpu || '--', gpuSub.join(' · '), true) +
-      specTile('内存', i.mem_total_mb ? fmtSize(fmtGB(i.mem_total_mb)) : '--', memSub, false, memPct) +
+      specTile('内存', fmtMemCap(i.mem_total_mb), memSub(i), false) +
       specTile('屏幕', dispMain || '--', dispSub, false) +
       specTile('主板', i.board || '--', i.bios ? 'BIOS ' + i.bios : '', true);
 
@@ -2847,7 +2855,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.3' };
+  const RB_VER = { version: '3.4' };
   (function renderVersion() {
     let appVer = '';
     try {
