@@ -840,6 +840,18 @@
   .theme-note { margin-top: 10px; padding: 0 2px; font-size: 11.5px; line-height: 1.5; color: var(--sub); }
   .theme-note b { color: var(--text); font-weight: 600; }
 
+  /* 实时画面（低频轮询截屏，控制页） */
+  .live-card { padding: 0; overflow: hidden; }
+  .live-stage { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: none; background: #0b0b0d; overflow: hidden; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
+  .live-stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .live-hint { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 26px; font-size: 12.5px; line-height: 1.55; color: #8e8e93; text-align: center; }
+  .live-badge { position: absolute; top: 9px; right: 11px; padding: 3px 8px; border-radius: 99px; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: #fff; background: rgba(0, 0, 0, .46); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .live-foot { display: flex; align-items: center; gap: 9px; padding: 11px 12px 13px; }
+  .live-seg { flex: 1; }
+  .live-detail { flex: none; appearance: none; border: none; border-radius: 11px; padding: 10px 14px; font-size: 13px; font-weight: 700; color: var(--blue); background: rgba(0, 122, 255, .10); cursor: pointer; }
+  .live-detail:active { opacity: .6; }
+  .link.on b { color: var(--blue); }
+
   /* 设备页最底部：版本号 */
   .dev-ver-sec { margin-top: 26px; }
   .dev-ver-foot { text-align: center; font-size: 11px; font-weight: 500; color: var(--sub2); letter-spacing: .04em; line-height: 1.4; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity .15s; }
@@ -942,6 +954,28 @@
         <div class="vol-slider" id="vol-slider" role="slider" tabindex="0" aria-label="音量（点按或拖动调整）" aria-valuemin="0" aria-valuemax="100">
           <div class="vol-bar"><i id="vol-fill"></i><b class="vol-thumb" id="vol-thumb"></b></div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-tab="control">
+    <div class="sec-title">
+      <span>实时画面</span>
+      <span class="sec-right"><span class="stale-tag" id="live-stamp" hidden></span><span class="link" id="live-toggle"><svg class="i" style="width:14px;height:14px"><use href="#i-activity"/></svg><b id="live-toggle-t">开启</b></span></span>
+    </div>
+    <div class="card live-card">
+      <button class="live-stage" id="live-stage" type="button" aria-label="查看大图">
+        <img id="live-img" alt="电脑当前画面" hidden>
+        <span class="live-hint" id="live-hint">开启后自动看到电脑画面（低频刷新，省流量）</span>
+        <span class="live-badge" id="live-badge" hidden>5s</span>
+      </button>
+      <div class="live-foot">
+        <div class="seg seg3 live-seg" id="live-seg" role="group" aria-label="刷新间隔">
+          <button type="button" data-sec="3">3 秒</button>
+          <button type="button" data-sec="5" class="on">5 秒</button>
+          <button type="button" data-sec="10">10 秒</button>
+        </div>
+        <button class="live-detail" id="live-detail" type="button">大图</button>
       </div>
     </div>
   </section>
@@ -2164,6 +2198,8 @@
     });
     document.querySelectorAll('#tabbar .tb').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
     try { localStorage.setItem('rb_tab', name); } catch (e) {}
+    liveTab = name;
+    liveChangeTab(name);
     if (!keepScroll) window.scrollTo(0, 0);
   }
   $('#tabbar').addEventListener('click', e => {
@@ -3216,6 +3252,110 @@
     applyTheme();
   })();
 
+  // ===== 实时画面（低频轮询 /api/live：远离电脑时偶尔瞄一眼屏幕）=====
+  // 只在「控制」页且页面在前台时跑；每帧由服务端节流截图 + 缩到手机宽度，3/5/10 秒三档
+  const LIVE_ON_KEY = 'rb_live_on', LIVE_SEC_KEY = 'rb_live_sec';
+  var liveTab = 'control';
+  var liveReady = false;
+  let liveOn = false, liveSec = 5, liveTimer = null, liveBusy = false, liveFails = 0, liveSince = 0;
+  function liveClock() {
+    const d = new Date();
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+  }
+  function liveUrl() {
+    const u = authImg('/api/live');
+    return u + (u.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
+  }
+  function livePaint() {
+    const t = $('#live-toggle-t'), badge = $('#live-badge'), seg = $('#live-seg'), link = $('#live-toggle');
+    if (t) t.textContent = liveOn ? '停止' : '开启';
+    if (link) link.classList.toggle('on', liveOn);
+    if (badge) { badge.textContent = liveSec + 's'; badge.hidden = !liveOn; }
+    if (seg) seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.sec) === liveSec));
+    const hint = $('#live-hint'), img = $('#live-img');
+    if (hint) hint.hidden = !!(img && !img.hidden);
+  }
+  function liveCanRun() { return liveReady && liveOn && document.visibilityState !== 'hidden' && liveTab === 'control'; }
+  function liveClear() { if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; } }
+  function liveSchedule(ms) {
+    liveClear();
+    if (!liveCanRun()) return;
+    liveTimer = setTimeout(livePull, ms == null ? liveSec * 1000 : ms);
+  }
+  function liveStop(msg) {
+    liveOn = false;
+    liveClear();
+    try { localStorage.setItem(LIVE_ON_KEY, '0'); } catch (e) {}
+    livePaint();
+    if (msg) toast(msg);
+  }
+  function liveStart() {
+    liveOn = true; liveFails = 0; liveSince = Date.now();
+    try { localStorage.setItem(LIVE_ON_KEY, '1'); } catch (e) {}
+    livePaint();
+    liveClear();
+    livePull();
+  }
+  function livePull() {
+    liveClear();
+    if (!liveCanRun()) return;
+    if (liveBusy) { liveSchedule(1200); return; }
+    const img = $('#live-img');
+    if (!img) return;
+    liveBusy = true;
+    img.onload = () => {
+      liveBusy = false; liveFails = 0;
+      img.hidden = false;
+      livePaint();
+      const st = $('#live-stamp');
+      if (st) { st.hidden = false; st.textContent = liveClock(); }
+      if (Date.now() - liveSince > 15 * 60 * 1000) { liveStop('已连续看 15 分钟，自动停止（省电）'); return; }
+      liveSchedule();
+    };
+    img.onerror = () => {
+      liveBusy = false; liveFails++;
+      if (liveFails >= 3) { liveStop('实时画面已停止：连接异常'); return; }
+      liveSchedule(2500);
+    };
+    img.src = liveUrl();
+  }
+  function liveChangeTab(name) {
+    if (!liveReady || !liveOn) return;
+    liveClear();
+    if (name === 'control' && document.visibilityState !== 'hidden') livePull();
+  }
+  (function bindLive() {
+    const toggle = $('#live-toggle');
+    if (toggle) toggle.addEventListener('click', () => { if (liveOn) liveStop(); else liveStart(); });
+    const seg = $('#live-seg');
+    if (seg) seg.addEventListener('click', e => {
+      const b = e.target.closest('button[data-sec]');
+      if (!b) return;
+      liveSec = Number(b.dataset.sec) || 5;
+      try { localStorage.setItem(LIVE_SEC_KEY, String(liveSec)); } catch (e) {}
+      livePaint();
+      if (liveOn) { liveClear(); livePull(); }
+    });
+    const jump = () => screenshot();
+    const stage = $('#live-stage');
+    if (stage) stage.addEventListener('click', jump);
+    const detail = $('#live-detail');
+    if (detail) detail.addEventListener('click', jump);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { liveClear(); return; }
+      if (liveOn && liveTab === 'control') { liveClear(); livePull(); }
+    });
+    try {
+      const s = Number(localStorage.getItem(LIVE_SEC_KEY) || 0);
+      if (s === 3 || s === 5 || s === 10) liveSec = s;
+    } catch (e) {}
+    liveReady = true;
+    livePaint();
+    let savedOn = false;
+    try { savedOn = localStorage.getItem(LIVE_ON_KEY) === '1'; } catch (e) {}
+    if (savedOn) liveStart();
+  })();
+
   loadApps();
   // 初始化底部菜单栏（记住上次停留的分区，默认「控制」）
   var initTab = 'control';
@@ -3233,7 +3373,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.10' };
+  const RB_VER = { version: '3.11' };
   (function renderVersion() {
     let appVer = '';
     try {
