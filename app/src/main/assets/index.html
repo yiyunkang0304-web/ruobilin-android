@@ -1317,7 +1317,7 @@
       <div class="f-uphead"><b id="f-upname">准备上传</b><span id="f-upmeta"></span></div>
       <div class="f-upbar"><i id="f-upfill"></i></div>
     </div>
-    <div class="f-note">只开放「桌面 / 下载 / 文档 / 图片 / 收件箱」五个位置；点文件下载到手机，点「⋯」可重命名 / 删除，长按可多选，「上传到这里」把手机文件传到当前文件夹。</div>
+    <div class="f-note">开放「桌面 / 下载 / 文档 / 图片 / 收件箱」和本机所有磁盘（C、D… 以及插上的 U 盘、网络盘）；点文件下载到手机，点「⋯」可重命名 / 删除，长按可多选，「上传到这里」把手机文件传到当前文件夹（Windows 等系统目录只许看和下载，不能改名删除）。</div>
     <input type="file" id="f-input" multiple hidden>
   </section>
 
@@ -3593,7 +3593,7 @@
     if (savedOn) liveStart();
   })();
 
-  // ===== 文件互传（浏览 / 上传 / 下载；服务端只开放固定根目录，越界路径会被拒绝） =====
+  // ===== 文件互传（浏览 / 上传 / 下载；服务端白名单根目录 = 家用目录 + 收件箱 + 所有盘符，越界路径会被拒绝） =====
   const F_PATH_KEY = 'rb_f_path';
   var fLoaded = false;
   let fPath = '', fParent = '', fRoots = [];
@@ -3618,7 +3618,8 @@
     const cur = (fPath || '').toLowerCase();
     box.innerHTML = fRoots.map(r => {
       const rp = String(r.path || '').toLowerCase();
-      const on = cur && (cur === rp || cur.indexOf(rp + '\\') === 0);
+      const pre = rp.endsWith('\\') ? rp : rp + '\\';
+      const on = cur && (cur === rp || cur.indexOf(pre) === 0);
       return '<button class="f-root' + (on ? ' on' : '') + '" type="button" data-path="' + esc(r.path) + '">' + esc(r.name) + '</button>';
     }).join('');
   }
@@ -3628,9 +3629,10 @@
     for (const r of fRoots) {
       const rp = String(r.path || '').toLowerCase();
       if (!rp) continue;
-      if (low === rp) return r.name;
-      if (low.indexOf(rp + '\\') === 0) {
-        const rest = p.slice(r.path.length + 1).split('\\').filter(Boolean);
+      const pre = rp.endsWith('\\') ? rp : rp + '\\';
+      if (low === rp || low === pre) return r.name;
+      if (low.indexOf(pre) === 0) {
+        const rest = p.slice(pre.length).split('\\').filter(Boolean);
         return [r.name].concat(rest).join(' \u203a ');
       }
     }
@@ -3971,7 +3973,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.16' };
+  const RB_VER = { version: '3.17' };
   (function renderVersion() {
     let appVer = '';
     try {
