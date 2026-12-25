@@ -1025,7 +1025,7 @@
   <section class="power-sec" data-tab="control">
     <div class="pill-bar" id="pill-bar">
       <button class="pill" type="button" data-pill="shot"><svg class="i"><use href="#i-camera"/></svg><span>截屏</span></button>
-      <button class="pill" type="button" data-pill="awake"><svg class="i"><use href="#i-sun"/></svg><span>屏幕常亮</span></button>
+      <button class="pill" type="button" data-pill="taskmgr"><svg class="i"><use href="#i-activity"/></svg><span>任务管理器</span></button>
       <button class="pill" type="button" data-pill="screen"><svg class="i"><use href="#i-monitor-off"/></svg><span>关闭屏幕</span></button>
       <button class="pill" type="button" data-pill="desktop"><svg class="i"><use href="#i-desktop"/></svg><span>显示桌面</span></button>
     </div>
@@ -2146,7 +2146,7 @@
   };
   // 屏幕常亮开关（独立处理，带状态回显；同步到电源控制状态条）
   // 顶部胶囊只是快捷入口，状态完全镜像下面「快捷操作」里的按钮，避免两处各存一份状态
-  const PILL_TILE = { awake: '#tile-awake', screen: '#tile-screen', desktop: '#tile-desktop' };
+  const PILL_TILE = { taskmgr: '#tile-taskmgr', screen: '#tile-screen', desktop: '#tile-desktop' };
   function syncPill(k) {
     const pill = document.querySelector('.pill[data-pill="' + k + '"]');
     const sel = PILL_TILE[k];
@@ -2213,6 +2213,7 @@
     tileTaskmgr.classList.toggle('lit', !!on);
     const lbl = tileTaskmgr.querySelector('.q-l');
     if (lbl) lbl.textContent = on ? '关闭管理器' : '任务管理器';
+    syncPill('taskmgr');
   }
   tileTaskmgr.addEventListener('click', async () => {
     const close = tileTaskmgr.classList.contains('lit');
@@ -3970,7 +3971,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.15' };
+  const RB_VER = { version: '3.16' };
   (function renderVersion() {
     let appVer = '';
     try {
