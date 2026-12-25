@@ -129,6 +129,14 @@
   .grid.three .glyph svg { width: 21px; height: 21px; }
   .grid.three .tile .lbl { font-size: 12.5px; }
   /* 快捷操作（上层截屏横卡 + 下层电脑侧紧凑操作） */
+  /* 控制页顶部常用动作胶囊（截屏 / 常亮 / 关屏 / 任务管理器 / 显示桌面，状态与下方快捷操作同步） */
+  .pill-bar { display: flex; gap: 7px; overflow-x: auto; padding: 0 0 2px; margin: 0 0 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .pill-bar::-webkit-scrollbar { display: none; }
+  .pill { appearance: none; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 33px; padding: 0 11px; border: none; border-radius: 16.5px; background: var(--card); color: var(--text); font-size: 12.5px; font-weight: 500; letter-spacing: -.1px; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 0 0 .5px rgba(0, 0, 0, .04); transition: transform .13s, background .2s, color .2s; }
+  .pill:active { transform: scale(.96); }
+  .pill svg { width: 14px; height: 14px; }
+  .pill.on { background: linear-gradient(180deg, #3d9bff, #007aff); color: #fff; box-shadow: 0 8px 16px -12px rgba(0, 113, 227, .9); }
+  .pill.lit { background: rgba(88, 86, 214, .13); color: #5856d6; box-shadow: none; }
   .quick-card { background: var(--card); border: 1px solid rgba(0, 0, 0, .035); border-radius: 22px; padding: 10px; box-shadow: var(--shadow); }
   .q-hero { display: block; }
   .q-hero-btn { appearance: none; border: none; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; color: #fff; cursor: pointer; text-align: left; transition: transform .14s cubic-bezier(.2, .8, .3, 1); }
@@ -518,6 +526,9 @@
   .m-head { display: flex; align-items: center; gap: 11px; }
   .m-cov { flex: none; width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; color: #fff; font-size: 17px; font-weight: 700; letter-spacing: -.5px; background: linear-gradient(140deg, #ffd08a, #ff9f0a 46%, #ff5e7e); box-shadow: 0 6px 14px -8px rgba(255, 120, 80, .9); transition: background .25s, color .25s; }
   .m-cov.off { background: #f2f2f7; color: var(--sub2); box-shadow: none; }
+  /* 拿到播放软件真实图标时：去掉渐变底，图标自己铺满（256px 原图缩到 46px，够锐） */
+  .m-cov.img { background: transparent; box-shadow: none; color: transparent; }
+  .m-cov img { width: 100%; height: 100%; border-radius: 13px; object-fit: contain; display: block; }
   .m-tx { flex: 1; min-width: 0; }
   .m-t1 { font-size: 15px; font-weight: 600; letter-spacing: -.2px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .m-t1.dim { font-size: 13.5px; font-weight: 500; color: var(--sub); }
@@ -741,6 +752,8 @@
   html[data-theme="dark"] .app,
   html[data-theme="dark"] .power-card { border-color: rgba(255, 255, 255, .07); }
   html[data-theme="dark"] .power-card { background: linear-gradient(180deg, #1f1f22 0%, #171719 100%); box-shadow: 0 1px 2px rgba(0, 0, 0, .6), 0 20px 40px -26px rgba(0, 0, 0, .95); }
+  html[data-theme="dark"] .pill { box-shadow: 0 0 0 .5px rgba(255, 255, 255, .07); }
+  html[data-theme="dark"] .pill.lit { background: rgba(94, 92, 230, .24); color: #adabff; }
   html[data-theme="dark"] .dev-sys { background: linear-gradient(180deg, #1f1f22 0%, #16181c 100%); box-shadow: 0 1px 2px rgba(0, 0, 0, .6), 0 20px 40px -26px rgba(0, 0, 0, .95); }
   html[data-theme="dark"] .tile:active,
   html[data-theme="dark"] .app:active,
@@ -1010,6 +1023,12 @@
   </header>
 
   <section class="power-sec" data-tab="control">
+    <div class="pill-bar" id="pill-bar">
+      <button class="pill" type="button" data-pill="shot"><svg class="i"><use href="#i-camera"/></svg><span>截屏</span></button>
+      <button class="pill" type="button" data-pill="awake"><svg class="i"><use href="#i-sun"/></svg><span>屏幕常亮</span></button>
+      <button class="pill" type="button" data-pill="screen"><svg class="i"><use href="#i-monitor-off"/></svg><span>关闭屏幕</span></button>
+      <button class="pill" type="button" data-pill="desktop"><svg class="i"><use href="#i-desktop"/></svg><span>显示桌面</span></button>
+    </div>
     <div class="sec-title"><span>电源控制</span></div>
     <div class="power-card">
       <div class="power-state" id="power-state">
@@ -1037,7 +1056,7 @@
     <div class="sec-title"><span>音量与媒体</span></div>
     <div class="card av-card">
       <div class="m-head">
-        <div class="m-cov off" id="m-cov"><span id="m-cov-t">♪</span></div>
+        <div class="m-cov off" id="m-cov"><img id="m-cov-img" alt="" hidden><span id="m-cov-t">♪</span></div>
         <div class="m-tx">
           <div class="m-t1 dim" id="ms-track">没有正在播放的媒体</div>
           <div class="m-t2" id="m-sub" hidden>
@@ -1920,17 +1939,31 @@
     const a = (m && m.artist ? String(m.artist) : '').trim();
     const live = (cls === 'playing' || cls === 'paused');
     const tt = $('#ms-track'), art = $('#ms-artist'), sub = $('#m-sub');
-    const cov = $('#m-cov'), covT = $('#m-cov-t');
+    const cov = $('#m-cov'), covT = $('#m-cov-t'), covImg = $('#m-cov-img');
+    function covLetter(ch) {
+      if (cov) cov.classList.remove('img');
+      if (covImg) { covImg.hidden = true; covImg.removeAttribute('src'); }
+      if (covT) { covT.hidden = false; covT.textContent = ch; }
+    }
+    function covIcon(src) {
+      if (!covImg || !src) return false;
+      covImg.onerror = () => { covLetter((t || '♪').slice(0, 1)); };
+      covImg.src = authImg(src);
+      covImg.hidden = false;
+      if (covT) covT.hidden = true;
+      if (cov) cov.classList.add('img');
+      return true;
+    }
     if (live) {
       if (tt) { tt.textContent = t || '未知曲目'; tt.classList.remove('dim'); }
       if (cov) cov.classList.remove('off');
-      if (covT) covT.textContent = (t || '♪').slice(0, 1);
+      if (!covIcon(m && m.icon)) covLetter((t || '♪').slice(0, 1));
       if (sub) sub.hidden = false;
       if (art) art.textContent = a;
     } else {
       if (tt) { tt.textContent = cls === 'unknown' ? '正在检测播放状态' : (t || '没有正在播放的媒体'); tt.classList.add('dim'); }
       if (cov) cov.classList.add('off');
-      if (covT) covT.textContent = '♪';
+      covLetter('♪');
       if (sub) sub.hidden = true;
       if (art) art.textContent = '';
     }
@@ -2112,6 +2145,19 @@
     return false;
   };
   // 屏幕常亮开关（独立处理，带状态回显；同步到电源控制状态条）
+  // 顶部胶囊只是快捷入口，状态完全镜像下面「快捷操作」里的按钮，避免两处各存一份状态
+  const PILL_TILE = { awake: '#tile-awake', screen: '#tile-screen', desktop: '#tile-desktop' };
+  function syncPill(k) {
+    const pill = document.querySelector('.pill[data-pill="' + k + '"]');
+    const sel = PILL_TILE[k];
+    if (!pill || !sel) return;
+    const tile = $(sel);
+    if (!tile) return;
+    pill.classList.toggle('on', tile.classList.contains('on') || tile.classList.contains('lit'));
+    const lbl = tile.querySelector('.q-l'), tx = pill.querySelector('span');
+    if (lbl && tx) tx.textContent = lbl.textContent;
+  }
+  function syncPillAll() { Object.keys(PILL_TILE).forEach(syncPill); }
   const tileAwake = $('#tile-awake');
   const psAwake = $('#ps-awake');
   function setAwakeUI(on) {
@@ -2120,6 +2166,7 @@
     if (lbl) lbl.textContent = on ? '取消常亮' : '屏幕常亮';
     psAwake.classList.toggle('on', !!on);
     psAwake.querySelector('.v').textContent = on ? '已开启' : '未开启';
+    syncPill('awake');
   }
   tileAwake.addEventListener('click', async () => {
     const want = !tileAwake.classList.contains('on');
@@ -2143,6 +2190,7 @@
       const u = g.querySelector('use');
       if (u) u.setAttribute('href', off ? '#i-sun' : '#i-monitor-off');
     }
+    syncPill('screen');
   }
   try {
     const t = Number(localStorage.getItem(SCREEN_OFF_KEY) || 0);
@@ -2182,6 +2230,7 @@
     tileDesktop.classList.toggle('lit', !!shown);
     const lbl = tileDesktop.querySelector('.q-l');
     if (lbl) lbl.textContent = shown ? '恢复窗口' : '显示桌面';
+    syncPill('desktop');
   }
   try {
     const t = Number(localStorage.getItem(DESK_SHOWN_KEY) || 0);
@@ -2198,6 +2247,21 @@
       toast(restore ? '已恢复之前的窗口' : '已显示桌面 · 再点「恢复窗口」返回');
     } catch (e) { toast('连接失败，请检查网络'); }
   });
+  // 顶部胶囊点击：直接触发下方同名按钮，逻辑/请求/回显都复用，不另写一套
+  document.querySelectorAll('.pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+      const k = pill.dataset.pill;
+      if (k === 'shot') {
+        const b = document.querySelector('.q-hero-btn.shot');
+        if (b) b.click();
+        return;
+      }
+      const sel = PILL_TILE[k];
+      const tile = sel ? $(sel) : null;
+      if (tile) tile.click();
+    });
+  });
+  syncPillAll();
   // 米家开机卡绑定状态与配置弹层
   const miSheet = $('#mi-sheet');
   const miCode = $('#mi-code');
@@ -3906,7 +3970,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.14' };
+  const RB_VER = { version: '3.15' };
   (function renderVersion() {
     let appVer = '';
     try {
