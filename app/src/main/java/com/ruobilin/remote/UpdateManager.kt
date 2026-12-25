@@ -115,22 +115,26 @@ object UpdateManager {
         }
         if (manual) activity.runOnUiThread { toast(activity, "发现新版本 v$remote，正在下载…") }
         val dl = data.optString("download").ifBlank { "/api/app-download?tag=v$remote" }
-        try {
-            val c = URL(base + dl).openConnection() as HttpURLConnection
-            c.connectTimeout = 8000
-            c.readTimeout = 60000
-            c.setRequestProperty("X-RB-Token", token)
-            if (c.responseCode != 200) throw IllegalStateException("HTTP " + c.responseCode)
-            apk.parentFile?.mkdirs()
-            val tmp = File(apk.parentFile, apk.name + ".part")
-            c.inputStream.use { input -> FileOutputStream(tmp).use { out -> input.copyTo(out) } }
-            c.disconnect()
-            if (tmp.length() <= 0L) {
-                tmp.delete()
-                throw IllegalStateException("安装包为空")
+        var lastErr = "未知错误"
+        var saved = false
+        for (attempt in 1..2) {
+            try {
+                downloadApk(base + dl, token, apk)
+                saved = true
+                break
+            } catch (e: Exception) {
+                lastErr = e.message ?: "未知错误"
+                if (attempt < 2) {
+                    try { Thread.sleep(1200L) } catch (ie: InterruptedException) { break }
+                }
             }
-            if (apk.exists()) apk.delete()
-            if (!tmp.renameTo(apk)) throw IllegalStateException("保存安装包失败")
+        }
+        if (!saved) {
+            busy = false
+            activity.runOnUiThread { if (manual) toast(activity, "下载新版本失败：" + lastErr) }
+            return
+        }
+        try {
             // 校验：确实是本 App 的安装包，且版本确实比当前新
             @Suppress("DEPRECATION")
             val pi = appCtx.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
@@ -148,6 +152,44 @@ object UpdateManager {
             busy = false
             activity.runOnUiThread { if (manual) toast(activity, "下载新版本失败：" + (e.message ?: "")) }
         }
+    }
+
+    /** 下载安装包到 apk 路径：先写 .part 再改名；非 200 时读服务端返回的 error 文案便于定位。 */
+    private fun downloadApk(url: String, token: String, apk: File) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 8000
+            c.readTimeout = 60000
+            c.setRequestProperty("X-RB-Token", token)
+            if (c.responseCode != 200) throw IllegalStateException(readHttpError(c))
+            apk.parentFile?.mkdirs()
+            val tmp = File(apk.parentFile, apk.name + ".part")
+            c.inputStream.use { input -> FileOutputStream(tmp).use { out -> input.copyTo(out) } }
+            if (tmp.length() <= 0L) {
+                tmp.delete()
+                throw IllegalStateException("安装包为空")
+            }
+            if (apk.exists()) apk.delete()
+            if (!tmp.renameTo(apk)) throw IllegalStateException("保存安装包失败")
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** 读取失败响应里的 error 描述（服务端 JSON），读不到则退回 HTTP 状态码。 */
+    private fun readHttpError(c: HttpURLConnection): String {
+        val code = c.responseCode
+        val text = try {
+            c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        } catch (e: Exception) {
+            ""
+        }
+        val msg = try {
+            if (text.isNotBlank()) JSONObject(text).optString("error").trim() else ""
+        } catch (e: Exception) {
+            ""
+        }
+        return if (msg.isNotEmpty()) msg else "HTTP $code"
     }
 
     private fun askInstall(activity: Activity, apk: File, remote: String) {
