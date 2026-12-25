@@ -159,6 +159,8 @@
   .q-mini .q-item:active { transform: scale(.95); }
   .q-mini .q-item.on { background: rgba(48, 176, 199, .12); border-color: rgba(48, 176, 199, .42); }
   .q-mini .q-item.on::after { content: ''; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 1.5px #fff; }
+  .q-mini .q-item.lit { background: rgba(94, 94, 232, .12); border-color: rgba(94, 94, 232, .42); }
+  .q-mini .q-item.lit::after { content: ''; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: #5e5ce8; box-shadow: 0 0 0 1.5px #fff; }
   .q-mini .glyph { width: 30px; height: 30px; border-radius: 10px; }
   .q-mini .glyph svg { width: 16px; height: 16px; }
   .q-mini .q-l { font-size: 10px; font-weight: 600; color: #48484a; letter-spacing: -.2px; white-space: nowrap; }
@@ -954,7 +956,7 @@
         <button class="q-item" data-action="taskmgr"><span class="glyph orange"><svg class="i"><use href="#i-activity"/></svg></span><span class="q-l">任务管理器</span></button>
         <button class="q-item" data-action="show_desktop"><span class="glyph indigo"><svg class="i"><use href="#i-desktop"/></svg></span><span class="q-l">显示桌面</span></button>
         <button class="q-item" data-action="awake" id="tile-awake"><span class="glyph teal"><svg class="i"><use href="#i-sun"/></svg></span><span class="q-l">屏幕常亮</span></button>
-        <button class="q-item" data-action="screen_off"><span class="glyph gray"><svg class="i"><use href="#i-monitor-off"/></svg></span><span class="q-l">关闭屏幕</span></button>
+        <button class="q-item" data-action="screen_off" id="tile-screen"><span class="glyph gray"><svg class="i"><use href="#i-monitor-off"/></svg></span><span class="q-l">关闭屏幕</span></button>
         <button class="q-item" data-action="logout" id="tile-logout"><span class="glyph red"><svg class="i"><use href="#i-logout"/></svg></span><span class="q-l">退出登录</span></button>
       </div>
     </div>
@@ -1649,6 +1651,8 @@
   const psAwake = $('#ps-awake');
   function setAwakeUI(on) {
     tileAwake.classList.toggle('on', !!on);
+    const lbl = tileAwake.querySelector('.q-l');
+    if (lbl) lbl.textContent = on ? '取消常亮' : '屏幕常亮';
     psAwake.classList.toggle('on', !!on);
     psAwake.querySelector('.v').textContent = on ? '已开启' : '未开启';
   }
@@ -1656,8 +1660,38 @@
     const want = !tileAwake.classList.contains('on');
     try {
       const j = await post('/api/awake', { on: want });
-      if (j.ok) { setAwakeUI(j.awake); toast(j.awake ? '已开启屏幕常亮，电脑不会自动熄屏/睡眠' : '已关闭屏幕常亮'); }
+      if (j.ok) { setAwakeUI(j.awake); toast(j.awake ? '已开启屏幕常亮，电脑不会自动熄屏/睡眠' : '已取消屏幕常亮，恢复系统默认息屏/睡眠'); }
       else { toast('设置失败：' + (j.error || '')); }
+    } catch (e) { toast('连接失败，请检查网络'); }
+  });
+  // 关闭屏幕 / 点亮屏幕：同一个按钮，关屏后变为「点亮屏幕」，再点一次远程唤醒显示（不改系统设置）
+  const tileScreen = $('#tile-screen');
+  const SCREEN_OFF_KEY = 'rb_screen_off';
+  function setScreenLit(off) {
+    tileScreen.classList.toggle('lit', !!off);
+    const lbl = tileScreen.querySelector('.q-l');
+    if (lbl) lbl.textContent = off ? '点亮屏幕' : '关闭屏幕';
+    const g = tileScreen.querySelector('.glyph');
+    if (g) {
+      g.classList.toggle('indigo', !!off);
+      g.classList.toggle('gray', !off);
+      const u = g.querySelector('use');
+      if (u) u.setAttribute('href', off ? '#i-sun' : '#i-monitor-off');
+    }
+  }
+  try {
+    const t = Number(localStorage.getItem(SCREEN_OFF_KEY) || 0);
+    if (t && Date.now() - t < 600000) setScreenLit(true);
+    else if (t) localStorage.removeItem(SCREEN_OFF_KEY);
+  } catch (e) {}
+  tileScreen.addEventListener('click', async () => {
+    const restore = tileScreen.classList.contains('lit');
+    try {
+      const j = await post('/api/' + (restore ? 'screen_on' : 'screen_off'));
+      if (!j.ok) { toast('执行失败：' + (j.error || '')); return; }
+      setScreenLit(!restore);
+      try { restore ? localStorage.removeItem(SCREEN_OFF_KEY) : localStorage.setItem(SCREEN_OFF_KEY, String(Date.now())); } catch (e) {}
+      toast(restore ? '已重新点亮屏幕，恢复显示' : '已关闭屏幕 · 再点「点亮屏幕」可恢复');
     } catch (e) { toast('连接失败，请检查网络'); }
   });
   // 米家开机卡绑定状态与配置弹层
@@ -1814,7 +1848,7 @@
   document.querySelectorAll('[data-action]').forEach(btn => {
     const action = btn.dataset.action;
     if (action === 'screenshot') btn.addEventListener('click', screenshot);
-    else if (action === 'awake' || action === 'logout') return;
+    else if (action === 'awake' || action === 'logout' || action === 'screen_off') return;
     else btn.addEventListener('click', () => doAction(action));
   });
   // ===== 底部菜单栏：控制 / 统计 / 程序 / 设备 =====
@@ -2855,7 +2889,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.5' };
+  const RB_VER = { version: '3.6' };
   (function renderVersion() {
     let appVer = '';
     try {
