@@ -631,7 +631,7 @@
   section[data-tab].act { display: block; }
   /* 底部导航：墨滴相连（选中项是一团会流动的墨） */
   .tabbar {
-    position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 60;
+    position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 60;
     height: 64px; display: flex; align-items: center; padding: 0 6px;
     border-radius: 999px; overflow: hidden; isolation: isolate;
     touch-action: none;   /* 手势完全交给墨滴：pan-y 会被浏览器中途收走（pointercancel），拖一下就断 */
@@ -640,15 +640,16 @@
     box-shadow: var(--nav-shadow);
     transition: background .25s;
   }
-  /* 墨层：纯图形叠出来的「墨团 + 尾巴 + 内凹细丝」，不再套 gooey 滤镜
-     （滤镜每帧整层重算会掉帧，而且会把墨团上的白色图标一起糊暗，看着像黑块压住图标） */
-  .tabbar .ink { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+  /* 墨层：gooey 滤镜把 墨团 / 尾巴 / 液桥 糊成连成一片的一团——这是「墨滴」圆润丝滑的来源，
+     去掉滤镜后多边形的折角会露出来，腰看着发硬（这版按用户要求恢复，几何参数也回到草稿值）。
+     图标层 z-index 更高，永远画在墨与滤镜之上，不会被糊暗。 */
+  .tabbar .ink { position: absolute; inset: 0; z-index: 1; pointer-events: none; filter: url(#rb-goo); -webkit-filter: url(#rb-goo); }
   .tabbar .ink i { position: absolute; top: 0; left: 0; display: block; border-radius: 999px; background: var(--nav-ink); will-change: transform, width, height; }
   .tabbar .ink .blob { width: 46px; height: 46px; }
   .tabbar .ink .tail { width: 46px; height: 46px; opacity: 0; }
   .tabbar .ink .bridge { width: 0; height: 4px; opacity: 0; }
   .tb {
-    appearance: none; border: none; background: none; padding: 0; position: relative; z-index: 2;
+    appearance: none; border: none; background: none; padding: 0; position: relative; z-index: 3;
     flex: 1 1 0; height: 100%; display: flex; align-items: center; justify-content: center;
     font-family: inherit; color: var(--nav-icon); cursor: pointer;
     -webkit-tap-highlight-color: transparent; transition: color .2s;
@@ -658,10 +659,14 @@
   .tb:active svg { transform: scale(.88); }
   .tb.on { color: #ffffff; }
   .tb.ink-from { color: #ffffff; }
+  /* 被墨压住的图标变白后，若有一半露在白底上会只剩一条白边（像图标缺一块）；
+     加一圈极细深色描边，白底上是一道淡灰细线、墨上仍是干净的白。 */
+  .tb.ink-from svg { filter: drop-shadow(0 0 .7px rgba(0, 0, 0, .85)); }
   /* 墨团盖住的图标隐去（浅色下灰图标也会透在黑墨上，深色下白墨会留灰底），墨走开再露出来 */
   .tb.ink-hide svg { opacity: 0; }
   html[data-theme="dark"] .tb.on { color: #0b0b0c; }
   html[data-theme="dark"] .tb.ink-from { color: #0b0b0c; }
+  html[data-theme="dark"] .tb.ink-from svg { filter: drop-shadow(0 0 .7px rgba(255, 255, 255, .8)); }
   /* 截图全屏查看器（双指/双击缩放、拖动、保存、再截一张） */
   .shotv {
     position: fixed; inset: 0; z-index: 220; display: flex; flex-direction: column;
@@ -2504,14 +2509,14 @@
     const bridge = ink.querySelector('.bridge');
     const SIZE = 46;
     const LAG_K = 1.25;      // 后一滴最多落后几格：留出肉眼可见的两滴间距
-    const NECK_FAR = 0.085;  // 拉到最开时中段只剩墨团的 8.5%
-    const NECK_NEAR = 0.27;  // 贴住时的连接厚度上限（去掉 gooey 滤镜后要更细，才还是「极细丝」）
+    const NECK_FAR = 0.13;   // 拉到最开时中段只剩墨团的 13%（草稿验过的那条曲线）
+    const NECK_NEAR = 0.36;  // 贴住时的连接厚度上限
     const BH = SIZE * 0.82;  // 液桥两端的高度（藏进墨团里）
     const GLIDE_K = 430, GLIDE_C = 31;   // 点一下：前一滴滑过去
     const PULL_K = 1500, PULL_C = 78;    // 按住拖：前一滴被「吸」到手指
     const PULL_NEAR = 26;                // 差这么近就直接贴住手指，彻底跟手
     const TAIL_K = 300, TAIL_C = 26;     // 后一滴跟前一滴
-    const DRAG_MIN = 6;                  // 手指横移超过这么多才算拖动
+    const DRAG_MIN = 3;                  // 手指挪动超过这么多就算拖动（不判方向）
 
     /* 状态：targetX 是前一滴想去的地方；L 贴手指，T 是后一滴 */
     let cur = 0, targetX = 0, L = 0, Lv = 0, T = 0, Tv = 0;
@@ -2570,7 +2575,9 @@
     const drawBridge = (x1, x2, cy, st) => {
       const w = Math.abs(x2 - x1);
       if (w < 7) { if (bridge.__o !== '0') { bridge.style.opacity = '0'; bridge.__o = '0'; } return; }
-      const nh = Math.max(3, SIZE * (NECK_FAR + (NECK_NEAR - NECK_FAR) * (1 - Math.pow(st, 0.7))));
+      // 丝在 gap 0→10px 之间「长」出来：贴近时是一团圆墨，不是一坨粗柱；拉开后迅速收成极细的汁丝
+      const kGrow = w <= 10 ? w / 10 : 1;
+      const nh = Math.max(3, SIZE * (NECK_FAR + (NECK_NEAR - NECK_FAR) * (1 - Math.pow(st, 0.7))) * kGrow);
       const bw = w + SIZE * 0.46;
       const key = bw.toFixed(1) + '|' + nh.toFixed(1);
       if (bridge.__k !== key) {
@@ -2604,8 +2611,9 @@
         if (tail.__o !== '0') { tail.style.opacity = '0'; tail.__o = '0'; }
         if (bridge.__o !== '0') { bridge.style.opacity = '0'; bridge.__o = '0'; }
       }
-      // 墨团（任一滴）盖到哪一格，就把那格的图标点亮成白色：图标始终在墨里看得见，不会被黑块糊掉。
-      // 两滴各压住一格时两格都亮（拖动时就该看到「两颗墨点各包一个图标」）。
+      // 墨团（任一滴）压到哪一格，就把那格图标点亮成白色：图标在墨里始终看得见，不会被黑块吃掉。
+      // 两滴各压住一格时两格都亮（拖动时就是「两颗墨点各包一个图标」）。
+      // 阈值给得宽一点，宁可早点点亮（带深色描边，露在白底上也不会变成「白条」）。
       let lits = [];
       if (active) {
         const cov = SIZE * 0.5 + 10, ds = [];
@@ -2730,7 +2738,9 @@
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       dragging = true;
       moved = false;
-      attached = false;
+      // 按住就算数：目标立刻贴到手指（草稿就是这么干的），差得远才用弹簧「吸」过来
+      targetX = clampX(pointerX(ev));
+      attached = Math.abs(L - targetX) < 3;
       startPt = { x: ev.clientX, y: ev.clientY };
       blob.style.opacity = '1';
       clearOn();                         // 白图标交给墨团：否则原来那格的白图标留在白底上，看着像图标没了
@@ -2741,9 +2751,11 @@
       if (!moved) {
         if (!startPt) return;
         const adx = Math.abs(ev.clientX - startPt.x), ady = Math.abs(ev.clientY - startPt.y);
-        if (adx <= DRAG_MIN || adx < ady) return;   // 横向为主才算拖墨
+        // 只看挪了多远，不看方向：以前要求「横向为主」，斜着/竖着起手就永远进不了拖动，
+        // 而 touch-action:none 又不让滚页面，手感就是「按着拖，什么也不发生」
+        if (Math.max(adx, ady) <= DRAG_MIN) return;
         moved = true;
-        attached = Math.abs(L - clampX(pointerX(ev))) < 6;
+        if (!attached) attached = Math.abs(L - clampX(pointerX(ev))) < 26;
         try { nav.setPointerCapture(ev.pointerId); } catch (e) {}   // 确认是拖动才捕获，手指甩出导航条也继续跟
       }
       targetX = clampX(pointerX(ev));
@@ -2755,18 +2767,16 @@
       dragging = false;
       attached = false;
       try { nav.releasePointerCapture(ev.pointerId); } catch (e) {}
-      if (moved) {
-        // 拖完紧跟的那一次 click 不算点击；离得远或隔了 140ms 就当新的一次点击
-        swallowAt = performance.now();
-        swallowX = ev.clientX;
-        swallowY = ev.clientY;
-        const near = nearest(L);
-        targetX = G()[near].x;
-        if (onDrop) onDrop(near); else goTo(near);
-      } else {
-        const near = nearest(targetX);
-        targetX = G()[near].x;
-      }
+      // 松手一律吸到最近一格，并真的切过去。
+      // 拖完紧跟的那次 click 由时间戳吞掉（eatClick）；轻点也在这里切，
+      // 不再依赖 WebView 是否派发 click（真机拖动后常常不派发，以前就表现为「点了没反应」）。
+      swallowAt = performance.now();
+      swallowX = ev.clientX;
+      swallowY = ev.clientY;
+      const spot = (ev.clientX === undefined) ? L : ev.clientX - G().left;
+      const near = moved ? nearest(L) : nearest(clampX(spot));
+      targetX = G()[near].x;
+      if (moved || near !== cur) { if (onDrop) onDrop(near); else goTo(near); }
       moved = false;
       start();
     };
@@ -4367,7 +4377,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.25' };
+  const RB_VER = { version: '3.26' };
   (function renderVersion() {
     let appVer = '';
     try {
