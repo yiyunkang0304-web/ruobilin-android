@@ -550,6 +550,13 @@
   .media-state.playing .ms-bars i:nth-child(3) { animation-delay: .32s; }
   @keyframes msbar { 0%, 100% { height: 28%; } 50% { height: 100%; } }
   .media-state.none .ms-badge, .media-state.unknown .ms-badge { background: #f2f2f7; color: var(--sub); }
+  /* 电脑离线：媒体/音量整卡置灰，避免残留「正在播放」的陈旧状态 */
+  .media-state.offline .ms-badge { background: #f2f2f7; color: var(--sub); }
+  .media-state.offline .ms-bars i { height: 30%; animation: none; }
+  .av-card.off .m-ctl, .av-card.off .vol-info { opacity: .38; }
+  .av-card.off .mbtn.primary { background: #c7c7cc; box-shadow: none; }
+  .av-card.off .mbtn, .av-card.off .vbtn { cursor: default; }
+  .av-card.off .mbtn:active, .av-card.off .vbtn:active { transform: none; background: #f2f2f7; }
   .ms-track { display: none; }
   .av-row { display: flex; align-items: center; justify-content: center; gap: 26px; }
   .av-row.vol { gap: 22px; }
@@ -879,6 +886,8 @@
   html[data-theme="dark"] .ps-chip.on .v { color: #4fd0e6; }
   html[data-theme="dark"] .media-state.playing .ms-badge { color: #5bd97a; }
   html[data-theme="dark"] .media-state.paused .ms-badge { color: #ffb340; }
+  html[data-theme="dark"] .av-card.off .mbtn.primary { background: #48484a; }
+  html[data-theme="dark"] .av-card.off .mbtn:active, html[data-theme="dark"] .av-card.off .vbtn:active { background: #2c2c2e; }
 
   /* 外观选择（设备页底部：跟随系统 / 浅色 / 深色） */
   .seg.seg3 { grid-template-columns: repeat(3, 1fr); }
@@ -1725,10 +1734,48 @@
     }
     if (offline) {
       $('#ps-uptime').textContent = '';
-      const ms = $('#ms-text');
-      if (ms) ms.textContent = '电脑已离线';
     }
     setPowerHeroUI(!offline);
+    applyMediaOfflineUI(offline);
+  }
+  // 离线时媒体卡/音量条整体置灰并清掉「正在播放」的陈旧状态；恢复连接后由 3 秒轮询重新填充
+  function applyMediaOfflineUI(offline) {
+    const card = document.querySelector('.av-card');
+    const st = $('#media-state');
+    const mt = $('#ms-text');
+    const track = $('#ms-track');
+    const art = $('#ms-artist');
+    const sub = $('#m-sub');
+    const cov = $('#m-cov');
+    const covT = $('#m-cov-t');
+    const covImg = $('#m-cov-img');
+    const btns = document.querySelectorAll('.m-ctl .mbtn');
+    const volInfo = $('#vol-info');
+    if (offline) {
+      if (card) card.classList.add('off');
+      if (st) st.className = 'media-state offline';
+      if (mt) mt.textContent = '电脑离线';
+      if (track) { track.textContent = '没有正在播放的媒体'; track.classList.add('dim'); }
+      if (art) art.textContent = '';
+      if (sub) sub.hidden = false;
+      if (cov) { cov.classList.add('off'); cov.classList.remove('img'); }
+      if (covImg) { covImg.hidden = true; covImg.removeAttribute('src'); }
+      if (covT) { covT.hidden = false; covT.textContent = '♪'; }
+      btns.forEach(b => { b.disabled = true; });
+      const icon = $('#btn-playpause use');
+      if (icon) icon.setAttribute('href', '#i-play');
+      if (volInfo) volInfo.classList.add('off');
+      const vv = $('#vol-value');
+      if (vv) vv.textContent = '--';
+      const vf = $('#vol-fill'), vt = $('#vol-thumb'), vs = $('#vol-slider');
+      if (vf) vf.style.width = '0%';
+      if (vt) vt.style.left = '0%';
+      if (vs) vs.removeAttribute('aria-valuenow');
+    } else {
+      if (card) card.classList.remove('off');
+      btns.forEach(b => { b.disabled = false; });
+      if (volInfo) volInfo.classList.remove('off');
+    }
   }
   // 点绿色「开机」后：主界面原地显示「正在开机…」，安卓壳探测到电脑上线会整页刷新
   function setPowerWaking() {
@@ -3512,7 +3559,7 @@
     const hint = $('#live-hint'), img = $('#live-img');
     if (hint) hint.hidden = !!(img && !img.hidden);
   }
-  function liveCanRun() { return liveReady && liveOn && document.visibilityState !== 'hidden' && liveTab === 'control'; }
+  function liveCanRun() { return liveReady && liveOn && pcUp && document.visibilityState !== 'hidden' && liveTab === 'control'; }
   function liveClear() { if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; } }
   function liveSchedule(ms) {
     liveClear();
@@ -3973,7 +4020,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.17' };
+  const RB_VER = { version: '3.18' };
   (function renderVersion() {
     let appVer = '';
     try {
