@@ -656,8 +656,8 @@
   .tb:active svg { transform: scale(.88); }
   .tb.on { color: #ffffff; }
   .tb.ink-from { color: #ffffff; }
-  /* 墨团过境时，被墨盖住的中间图标先隐去，避免深浅主题下透出灰块 */
-  .tabbar.ink-run .tb:not(.on):not(.ink-from) svg { opacity: 0; }
+  /* 墨团盖住的图标隐去（浅色下灰图标也会透在黑墨上，深色下白墨会留灰底），墨走开再露出来 */
+  .tb.ink-hide svg { opacity: 0; }
   html[data-theme="dark"] .tb.on { color: #0b0b0c; }
   html[data-theme="dark"] .tb.ink-from { color: #0b0b0c; }
   /* 截图全屏查看器（双指/双击缩放、拖动、保存、再截一张） */
@@ -2547,6 +2547,11 @@
       nav.querySelectorAll('.tb').forEach(x => x.classList.remove('ink-from'));
       if (b) b.classList.add('ink-from');
     };
+    // 只把「被墨团路过」的中间图标隐去，两头和其余图标保持可见
+    const markCross = (a, b) => {
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      nav.querySelectorAll('.tb').forEach((x, i) => x.classList.toggle('ink-hide', a !== b && i > lo && i < hi));
+    };
     const home = () => {
       const c = centers()[cur];
       if (!c) return;
@@ -2554,7 +2559,10 @@
       tail.style.opacity = '0';
       bridge.style.opacity = '0';
       markFrom(null);
+      markCross(0, 0);
       nav.classList.remove('ink-run');
+      const onb = nav.querySelectorAll('.tb')[cur];
+      if (onb) onb.classList.add('on');
       place(blob, c.x, c.y, SIZE, SIZE);
     };
     const pulse = () => {
@@ -2581,7 +2589,12 @@
       const from = list[cur], dest = list[idx];
       const slot = nav.getBoundingClientRect().width / nav.querySelectorAll('.tb').length;
       const cap = slot * LAG_K;
-      if (animate) { markFrom(nav.querySelectorAll('.tb')[fromIdx]); nav.classList.add('ink-run'); }
+      if (animate) {
+        markFrom(nav.querySelectorAll('.tb')[fromIdx]);
+        markCross(fromIdx, idx);
+        nav.querySelectorAll('.tb').forEach(x => x.classList.remove('on'));   // 墨落位后才点亮目标图标
+        nav.classList.add('ink-run');
+      }
       cur = idx;
       if (!animate) { home(); return; }
       blob.style.opacity = '1';
@@ -2614,8 +2627,14 @@
         place(blob, L, cy, SIZE * squash, SIZE * squash);
         place(tail, T, cy, SIZE * (1 - 0.10 * st), SIZE * (1 - 0.10 * st));
         drawBridge(L, T, cy, st);
+        // 被墨团压住的图标先隐去，墨走开再露出来（每帧按两滴位置判定，薄桥不挡图标）
+        const bs = nav.querySelectorAll('.tb'), cov = SIZE * 0.5 + 12;
+        for (let i = 0; i < bs.length; i++) {
+          const cx = list[i].x;
+          bs[i].classList.toggle('ink-hide', Math.abs(cx - L) < cov || Math.abs(cx - T) < cov);
+        }
         // 尾巴离开起点后，起点图标恢复常态
-        if (!fromCleared && Math.abs(T - from.x) > SIZE * 0.7) {
+        if (!fromCleared && Math.abs(T - from.x) > SIZE * 0.35) {
           const fb = nav.querySelectorAll('.tb')[fromIdx];
           if (fb) fb.classList.remove('ink-from');
           fromCleared = true;
@@ -4197,7 +4216,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.21' };
+  const RB_VER = { version: '3.22' };
   (function renderVersion() {
     let appVer = '';
     try {
