@@ -2714,7 +2714,8 @@
       if (!dragging) return;
       if (!moved) {
         if (!startPt) return;
-        if (Math.abs(ev.clientX - startPt.x) + Math.abs(ev.clientY - startPt.y) <= DRAG_MIN) return;
+        const adx = Math.abs(ev.clientX - startPt.x), ady = Math.abs(ev.clientY - startPt.y);
+        if (adx <= DRAG_MIN || adx < ady) return;   // 横向为主才算拖墨，竖向留给滚页面
         moved = true;
         attached = Math.abs(L - clampX(pointerX(ev))) < 6;
         try { nav.setPointerCapture(ev.pointerId); } catch (e) {}   // 确认是拖动才捕获，手指甩出导航条也继续跟
