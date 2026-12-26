@@ -46,6 +46,11 @@
     --purple: #af52de;
     --radius: 22px;
     --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 10px 28px -14px rgba(0, 0, 0, .16);
+    /* 底部导航（墨滴相连） */
+    --nav-bg: rgba(255, 255, 255, .90);
+    --nav-ink: #0b0b0c;
+    --nav-icon: #3a3a3c;
+    --nav-shadow: 0 12px 30px -14px rgba(20, 20, 40, .34), 0 2px 6px rgba(20, 20, 40, .05);
   }
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   [hidden] { display: none !important; }
@@ -624,27 +629,33 @@
   /* 底部菜单栏（4 个 Tab） */
   section[data-tab] { display: none; }
   section[data-tab].act { display: block; }
+  /* 底部导航：墨滴相连（选中项是一团会流动的墨） */
   .tabbar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
-    display: grid; grid-template-columns: repeat(5, 1fr);
-    padding: 7px 8px calc(6px + env(safe-area-inset-bottom, 0px));
-    background: rgba(248, 248, 250, .92);
-    -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
-    border-top: 1px solid rgba(0, 0, 0, .06);
+    position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 60;
+    height: 64px; display: flex; align-items: center; padding: 0 6px;
+    border-radius: 999px; overflow: hidden; isolation: isolate;
+    background: var(--nav-bg);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+    box-shadow: var(--nav-shadow);
+    transition: background .25s;
   }
+  /* 墨层：gooey 滤镜把「墨团 + 尾巴 + 细颈」糊成一团 */
+  .tabbar .ink { position: absolute; inset: 0; z-index: 1; pointer-events: none; filter: url(#rb-goo); -webkit-filter: url(#rb-goo); }
+  .tabbar .ink i { position: absolute; top: 0; left: 0; display: block; border-radius: 999px; background: var(--nav-ink); will-change: transform, width, height; }
+  .tabbar .ink .blob { width: 46px; height: 46px; }
+  .tabbar .ink .tail { width: 46px; height: 46px; opacity: 0; }
+  .tabbar .ink .bridge { width: 0; height: 4px; opacity: 0; }
   .tb {
-    appearance: none; border: none; background: none; padding: 4px 0 8px; position: relative;
-    display: flex; flex-direction: column; align-items: center; gap: 2px;
-    font-family: inherit; color: var(--sub2); cursor: pointer;
-    -webkit-tap-highlight-color: transparent; transition: color .15s, transform .12s;
+    appearance: none; border: none; background: none; padding: 0; position: relative; z-index: 2;
+    flex: 1 1 0; height: 100%; display: flex; align-items: center; justify-content: center;
+    font-family: inherit; color: var(--nav-icon); cursor: pointer;
+    -webkit-tap-highlight-color: transparent; transition: color .2s;
   }
-  .tb svg { width: 22px; height: 22px; stroke-width: 1.9; }
-  .tb span { font-size: 10px; font-weight: 500; letter-spacing: .01em; line-height: 1.2; }
-  .tb:active { transform: scale(.92); }
-  .tb.on { color: var(--blue); }
-  .tb.on span { font-weight: 700; }
-  /* 选中指示条：5 个分区时比单靠颜色更易定位 */
-  .tb.on::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 18px; height: 2px; margin-left: -9px; border-radius: 1px; background: currentColor; }
+  .tb svg { width: 21px; height: 21px; stroke-width: 1.9; transition: transform .26s cubic-bezier(.34, 1.4, .5, 1); }
+  .tb span { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .tb:active svg { transform: scale(.88); }
+  .tb.on { color: #ffffff; }
+  html[data-theme="dark"] .tb.on { color: #0b0b0c; }
   /* 截图全屏查看器（双指/双击缩放、拖动、保存、再截一张） */
   .shotv {
     position: fixed; inset: 0; z-index: 220; display: flex; flex-direction: column;
@@ -816,7 +827,7 @@
   html[data-theme="dark"] .sk-ico { background: #2c2c2e; }
   html[data-theme="dark"] .sk { background: linear-gradient(90deg, #262628, #3a3a3c, #262628); background-size: 220% 100%; }
   html[data-theme="dark"] .f-more:active { background: rgba(255, 255, 255, .08); }
-  html[data-theme="dark"] .tabbar { background: rgba(22, 22, 24, .90); border-top-color: rgba(255, 255, 255, .08); }
+  html[data-theme="dark"] .tabbar { background: rgba(28, 28, 30, .92); border-top-color: transparent; --nav-icon: #ebebf0; --nav-ink: #f5f5f7; --nav-shadow: 0 14px 34px -16px rgba(0, 0, 0, .92), 0 2px 6px rgba(0, 0, 0, .5); }
   html[data-theme="dark"] #toast { background: rgba(58, 58, 60, .95); }
   html[data-theme="dark"] .alert { background: rgba(44, 44, 46, .96); }
   html[data-theme="dark"] .alert-msg { color: #c7c7cc; }
@@ -987,6 +998,12 @@
 <!-- 图标库（线性 SF 风格） -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <!-- 墨滴相连：模糊 + 拉高 alpha 对比，重叠形状自然粘连 -->
+    <filter id="rb-goo" x="-20%" y="-60%" width="140%" height="220%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="rb-blur"/>
+      <feColorMatrix in="rb-blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 21 -9" result="rb-goo"/>
+      <feBlend in="SourceGraphic" in2="rb-goo" mode="normal"/>
+    </filter>
     <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></symbol>
     <symbol id="i-restart" viewBox="0 0 24 24"><polyline points="22 4 22 10 16 10"/><path d="M19.9 15a8.5 8.5 0 1 1-1.93-8.83L22 10"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
@@ -1434,11 +1451,12 @@
 </div>
 
 <nav class="tabbar" id="tabbar" aria-label="功能分区">
-  <button class="tb on" data-tab="control"><svg class="i"><use href="#i-power"/></svg><span>控制</span></button>
-  <button class="tb" data-tab="stats"><svg class="i"><use href="#i-cal"/></svg><span>统计</span></button>
-  <button class="tb" data-tab="apps"><svg class="i"><use href="#i-apps"/></svg><span>程序</span></button>
-  <button class="tb" data-tab="files"><svg class="i"><use href="#i-folder"/></svg><span>文件</span></button>
-  <button class="tb" data-tab="device"><svg class="i"><use href="#i-chip"/></svg><span>设备</span></button>
+  <div class="ink" id="tb-ink" aria-hidden="true"><i class="bridge"></i><i class="tail"></i><i class="blob"></i></div>
+  <button class="tb on" data-tab="control" aria-label="控制"><svg class="i"><use href="#i-power"/></svg><span>控制</span></button>
+  <button class="tb" data-tab="stats" aria-label="统计"><svg class="i"><use href="#i-cal"/></svg><span>统计</span></button>
+  <button class="tb" data-tab="apps" aria-label="程序"><svg class="i"><use href="#i-apps"/></svg><span>程序</span></button>
+  <button class="tb" data-tab="files" aria-label="文件"><svg class="i"><use href="#i-folder"/></svg><span>文件</span></button>
+  <button class="tb" data-tab="device" aria-label="设备"><svg class="i"><use href="#i-chip"/></svg><span>设备</span></button>
 </nav>
 
 <div id="toast"></div>
@@ -2467,14 +2485,115 @@
     else if (action === 'awake' || action === 'logout' || action === 'screen_off' || action === 'taskmgr' || action === 'show_desktop') return;
     else btn.addEventListener('click', () => doAction(action));
   });
-  // ===== 底部菜单栏：控制 / 统计 / 程序 / 设备 =====
+  // ===== 底部菜单栏：控制 / 统计 / 程序 / 文件 / 设备 =====
   const TABS = ['control', 'stats', 'apps', 'files', 'device'];
+  let currentTab = 'control';
+  // 墨滴相连：墨团在上一个分区与新分区之间被「拉」过去，中途拉出细颈，落位后收成整团
+  const tbInk = (() => {
+    const nav = $('#tabbar');
+    const ink = $('#tb-ink');
+    if (!nav || !ink) return null;
+    const blob = ink.querySelector('.blob');
+    const tail = ink.querySelector('.tail');
+    const bridge = ink.querySelector('.bridge');
+    const SIZE = 46;
+    let raf = 0, cur = 0;
+    const centers = () => {
+      const nb = nav.getBoundingClientRect();
+      return Array.from(nav.querySelectorAll('.tb')).map(b => {
+        const r = b.getBoundingClientRect();
+        return { x: r.left - nb.left + r.width / 2, y: r.height / 2 };
+      });
+    };
+    const place = (el, cx, cy, w, h) => {
+      el.style.width = w + 'px';
+      el.style.height = h + 'px';
+      el.style.transform = 'translate(' + (cx - w / 2) + 'px,' + (cy - h / 2) + 'px)';
+    };
+    const home = () => {
+      const c = centers()[cur];
+      if (!c) return;
+      blob.style.opacity = '1';
+      tail.style.opacity = '0';
+      bridge.style.opacity = '0';
+      place(blob, c.x, c.y, SIZE, SIZE);
+    };
+    const pulse = () => {
+      const c = centers()[cur];
+      if (!c) return;
+      const t0 = performance.now();
+      cancelAnimationFrame(raf);
+      settleTimer = setTimeout(settle, 420);
+      (function step(now) {
+        const p = Math.min(1, (now - t0) / 300);
+        const s = SIZE * (1 + .16 * Math.sin(Math.PI * p));
+        place(blob, c.x, c.y, s, s);
+        if (p < 1) raf = requestAnimationFrame(step);
+        else { raf = 0; settle(); }
+      })(t0);
+    };
+    const go = (idx, animate) => {
+      const list = centers();
+      if (!list[idx]) return;
+      if (idx === cur) { if (animate) pulse(); return; }
+      const from = list[cur], dest = list[idx];
+      cur = idx;
+      if (!animate) { home(); return; }
+      blob.style.opacity = '1';
+      tail.style.opacity = '1';
+      bridge.style.opacity = '1';
+      cancelAnimationFrame(raf);
+      const D = 440, t0 = performance.now();
+      settleTimer = setTimeout(settle, D + 120);   // 兜底：rAF 被暂停（页面切后台）时也能落位
+      (function step(now) {
+        const p = Math.min(1, (now - t0) / D);
+        const e = 1 + 1.9 * Math.pow(p - 1, 3) + 0.9 * Math.pow(p - 1, 2);   // 末段轻微过冲，像墨被甩到位
+        const cx = from.x + (dest.x - from.x) * e;
+        const cy = from.y + (dest.y - from.y) * e;
+        const squash = 1 + .16 * Math.sin(Math.PI * Math.min(1, p * 1.25));
+        place(blob, cx, cy, SIZE * squash, SIZE * squash);
+        const ts = Math.max(0, 1 - p / .55);            // 留在原地的墨点尾巴，前半程收干
+        if (ts > .04) { tail.style.opacity = '1'; place(tail, from.x, from.y, SIZE * ts, SIZE * ts); }
+        else tail.style.opacity = '0';
+        const w = Math.abs(cx - from.x);
+        if (w > 1.5) {                                   // 细颈：越走越细
+          const h = 3 + 17 * (1 - p) * (1 - p);
+          bridge.style.opacity = '1';
+          place(bridge, Math.min(cx, from.x) + (w + 8) / 2, cy, w + 8, h);
+        } else bridge.style.opacity = '0';
+        if (p < 1) raf = requestAnimationFrame(step);
+        else { raf = 0; settle(); }
+      })(t0);
+    };
+    let booted = false;
+    let settleTimer = 0;
+    const settle = () => {
+      if (settleTimer) { clearTimeout(settleTimer); settleTimer = 0; }
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      home();
+    };
+    const sync = (name, animate) => {
+      const i = TABS.indexOf(name);
+      if (i < 0) return;
+      const a = booted && animate;   // 首屏恢复上次分区时直接落位，不做动画
+      booted = true;
+      if (a) go(i, true);
+      else { cur = i; home(); }
+    };
+    home();
+    requestAnimationFrame(home);
+    window.addEventListener('resize', () => { if (!raf) home(); });
+    return { sync: sync, home: home };
+  })();
   function setTab(name, keepScroll) {
     if (TABS.indexOf(name) < 0) name = 'control';
+    const moved = name !== currentTab;
     document.querySelectorAll('.wrap > section[data-tab]').forEach(sec => {
       sec.classList.toggle('act', sec.dataset.tab === name);
     });
     document.querySelectorAll('#tabbar .tb').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    if (tbInk) tbInk.sync(name, moved);
+    currentTab = name;
     try { localStorage.setItem('rb_tab', name); } catch (e) {}
     liveTab = name;
     liveChangeTab(name);
@@ -4020,7 +4139,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.18' };
+  const RB_VER = { version: '3.19' };
   (function renderVersion() {
     let appVer = '';
     try {
