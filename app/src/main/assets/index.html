@@ -659,14 +659,10 @@
   .tb:active svg { transform: scale(.88); }
   .tb.on { color: #ffffff; }
   .tb.ink-from { color: #ffffff; }
-  /* 被墨压住的图标变白后，若有一半露在白底上会只剩一条白边（像图标缺一块）；
-     加一圈极细深色描边，白底上是一道淡灰细线、墨上仍是干净的白。 */
-  .tb.ink-from svg { filter: drop-shadow(0 0 .7px rgba(0, 0, 0, .85)); }
   /* 墨团盖住的图标隐去（浅色下灰图标也会透在黑墨上，深色下白墨会留灰底），墨走开再露出来 */
   .tb.ink-hide svg { opacity: 0; }
   html[data-theme="dark"] .tb.on { color: #0b0b0c; }
   html[data-theme="dark"] .tb.ink-from { color: #0b0b0c; }
-  html[data-theme="dark"] .tb.ink-from svg { filter: drop-shadow(0 0 .7px rgba(255, 255, 255, .8)); }
   /* 截图全屏查看器（双指/双击缩放、拖动、保存、再截一张） */
   .shotv {
     position: fixed; inset: 0; z-index: 220; display: flex; flex-direction: column;
@@ -2611,28 +2607,26 @@
         if (tail.__o !== '0') { tail.style.opacity = '0'; tail.__o = '0'; }
         if (bridge.__o !== '0') { bridge.style.opacity = '0'; bridge.__o = '0'; }
       }
-      // 墨团（任一滴）压到哪一格，就把那格图标点亮成白色：图标在墨里始终看得见，不会被黑块吃掉。
-      // 两滴各压住一格时两格都亮（拖动时就是「两颗墨点各包一个图标」）。
-      // 阈值给得宽一点，宁可早点点亮（带深色描边，露在白底上也不会变成「白条」）。
-      let lits = [];
+      // 图标显隐（草稿的规则）：每滴各认领「离它最近的那一格」——
+      // 图标真落进墨里 → 点亮成白（在墨里看得见）；只擦到墨边 → 先把图标隐去
+      // （半边露在白底上的白图标会变成一道淡灰残影，比看不见更难看）。墨走开自动露出来。
+      let lits = [], hides = [];
       if (active) {
-        const cov = SIZE * 0.5 + 10, ds = [];
-        for (let i = 0; i < g.length; i++) {
-          ds.push(Math.min(Math.abs(g[i].x - L), Math.abs(g[i].x - T)));
-          if (ds[i] < cov) lits.push(i);
-        }
-        if (lits.length > 2) {
-          const lim = Math.min.apply(null, lits.map(i => ds[i])) + SIZE * 0.55;
-          lits = lits.filter(i => ds[i] < lim);
+        const own = [nearest(L), nearest(T)], seen = [];
+        for (let n = 0; n < own.length; n++) {
+          const i = own[n];
+          if (!g[i] || seen.indexOf(i) >= 0) continue;
+          seen.push(i);
+          const d = Math.min(Math.abs(g[i].x - L), Math.abs(g[i].x - T));
+          if (d < SIZE * 0.32) lits.push(i);          // 图标几乎整体在墨里 → 白（墨里看得见）
+          else if (d < SIZE * 0.5 + 13) hides.push(i); // 压着边、露一半 → 先隐去（白图标露在白底上=消失）
         }
       }
-      const lkey = lits.join(',');
+      const lkey = lits.join(',') + '|' + hides.join(',');
       if (lkey !== litKey) {
-        String(litKey).split(',').forEach(s => {
-          const i = parseInt(s, 10);
-          if (!isNaN(i) && tbs[i]) tbs[i].classList.remove('ink-from');
-        });
+        tbs.forEach(x => { x.classList.remove('ink-from'); x.classList.remove('ink-hide'); });
         lits.forEach(i => tbs[i] && tbs[i].classList.add('ink-from'));
+        hides.forEach(i => tbs[i] && tbs[i].classList.add('ink-hide'));
         litKey = lkey;
       }
     };
