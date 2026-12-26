@@ -634,14 +634,15 @@
     position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 60;
     height: 64px; display: flex; align-items: center; padding: 0 6px;
     border-radius: 999px; overflow: hidden; isolation: isolate;
-    touch-action: pan-y;   /* 竖向照常滚页面，横向手势留给墨滴拖动 */
+    touch-action: none;   /* 手势完全交给墨滴：pan-y 会被浏览器中途收走（pointercancel），拖一下就断 */
     background: var(--nav-bg);
     -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
     box-shadow: var(--nav-shadow);
     transition: background .25s;
   }
-  /* 墨层：gooey 滤镜把「墨团 + 尾巴 + 细颈」糊成一团 */
-  .tabbar .ink { position: absolute; inset: 0; z-index: 1; pointer-events: none; filter: url(#rb-goo); -webkit-filter: url(#rb-goo); }
+  /* 墨层：纯图形叠出来的「墨团 + 尾巴 + 内凹细丝」，不再套 gooey 滤镜
+     （滤镜每帧整层重算会掉帧，而且会把墨团上的白色图标一起糊暗，看着像黑块压住图标） */
+  .tabbar .ink { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
   .tabbar .ink i { position: absolute; top: 0; left: 0; display: block; border-radius: 999px; background: var(--nav-ink); will-change: transform, width, height; }
   .tabbar .ink .blob { width: 46px; height: 46px; }
   .tabbar .ink .tail { width: 46px; height: 46px; opacity: 0; }
@@ -2503,8 +2504,8 @@
     const bridge = ink.querySelector('.bridge');
     const SIZE = 46;
     const LAG_K = 1.25;      // 后一滴最多落后几格：留出肉眼可见的两滴间距
-    const NECK_FAR = 0.13;   // 拉到最开时中段只剩墨团的 13%
-    const NECK_NEAR = 0.36;  // 贴住时的连接厚度上限
+    const NECK_FAR = 0.085;  // 拉到最开时中段只剩墨团的 8.5%
+    const NECK_NEAR = 0.27;  // 贴住时的连接厚度上限（去掉 gooey 滤镜后要更细，才还是「极细丝」）
     const BH = SIZE * 0.82;  // 液桥两端的高度（藏进墨团里）
     const GLIDE_K = 430, GLIDE_C = 31;   // 点一下：前一滴滑过去
     const PULL_K = 1500, PULL_C = 78;    // 按住拖：前一滴被「吸」到手指
@@ -2516,33 +2517,43 @@
     let cur = 0, targetX = 0, L = 0, Lv = 0, T = 0, Tv = 0;
     let raf = 0, lastT = 0, fallback = 0, booted = false;
     let dragging = false, attached = false, moved = false, startPt = null;
-    let fromIdx = -1, fromX = 0, swallowAt = 0, swallowX = 0, swallowY = 0, onDrop = null;
+    let swallowAt = 0, swallowX = 0, swallowY = 0, onDrop = null;
+    let tbs = [], geo = null;            // 图标节点与几何只量一次，拖动/动画期间不读布局
+    let litKey = '';                     // 上一次点亮了哪几格，避免每帧重复写 class
 
-    const box = () => nav.getBoundingClientRect();
-    const centers = () => {
-      const nb = box();
-      return Array.from(nav.querySelectorAll('.tb')).map(b => {
+    // 量一次几何就够：动画期间只写不读，才不会每帧强制 reflow（手机上就是掉帧）
+    const measure = () => {
+      tbs = Array.prototype.slice.call(nav.querySelectorAll('.tb'));
+      const nb = nav.getBoundingClientRect();
+      const g = tbs.map(b => {
         const r = b.getBoundingClientRect();
         return { x: r.left - nb.left + r.width / 2, y: r.height / 2 };
       });
+      g.slot = nb.width / Math.max(1, tbs.length);
+      g.left = nb.left;
+      geo = g;
+      return g;
     };
-    const slotW = () => box().width / Math.max(1, nav.querySelectorAll('.tb').length);
-    const lagCap = () => slotW() * LAG_K;
+    const G = () => geo || measure();
+    const remeasure = () => { geo = null; };
+
     const clampX = (x) => {
-      const l = centers();
-      if (!l.length) return x;
-      return Math.max(l[0].x, Math.min(l[l.length - 1].x, x));
+      const g = G();
+      if (!g.length) return x;
+      const EDGE = 8;   // 到头还能再拖一点：手感是「到边了」，而不是硬卡住
+      return Math.max(g[0].x - EDGE, Math.min(g[g.length - 1].x + EDGE, x));
     };
     const nearest = (x) => {
-      const l = centers();
+      const g = G();
       let k = 0;
-      for (let i = 1; i < l.length; i++) if (Math.abs(l[i].x - x) < Math.abs(l[k].x - x)) k = i;
+      for (let i = 1; i < g.length; i++) if (Math.abs(g[i].x - x) < Math.abs(g[k].x - x)) k = i;
       return k;
     };
     const place = (el, cx, cy, w, h) => {
-      el.style.width = w + 'px';
-      el.style.height = h + 'px';
-      el.style.transform = 'translate(' + (cx - w / 2) + 'px,' + (cy - h / 2) + 'px)';
+      const t = 'translate(' + (cx - w / 2).toFixed(2) + 'px,' + (cy - h / 2).toFixed(2) + 'px)';
+      if (el.__t !== t) { el.style.transform = t; el.__t = t; }
+      if (el.__w !== w) { el.style.width = w + 'px'; el.__w = w; }
+      if (el.__h !== h) { el.style.height = h + 'px'; el.__h = h; }
     };
     // 液桥外轮廓：整段内凹的沙漏，越靠中间越细，两端向外张扬着并入墨团
     const bhShape = (w, nh, H) => {
@@ -2558,41 +2569,63 @@
     };
     const drawBridge = (x1, x2, cy, st) => {
       const w = Math.abs(x2 - x1);
-      if (w < 7) { bridge.style.opacity = '0'; return; }
+      if (w < 7) { if (bridge.__o !== '0') { bridge.style.opacity = '0'; bridge.__o = '0'; } return; }
       const nh = Math.max(3, SIZE * (NECK_FAR + (NECK_NEAR - NECK_FAR) * (1 - Math.pow(st, 0.7))));
       const bw = w + SIZE * 0.46;
-      const clip = bhShape(bw, nh, BH);
-      bridge.style.opacity = '1';
-      bridge.style.width = bw + 'px';
-      bridge.style.height = BH + 'px';
-      bridge.style.transform = 'translate(' + ((x1 + x2) / 2 - bw / 2) + 'px,' + (cy - BH / 2) + 'px)';
-      bridge.style.clipPath = clip;
-      bridge.style.webkitClipPath = clip;
+      const key = bw.toFixed(1) + '|' + nh.toFixed(1);
+      if (bridge.__k !== key) {
+        const clip = bhShape(bw, nh, BH);
+        bridge.style.clipPath = clip;
+        bridge.style.webkitClipPath = clip;
+        bridge.__k = key;
+      }
+      if (bridge.__w !== bw) { bridge.style.width = bw + 'px'; bridge.__w = bw; }
+      if (bridge.__o !== '1') { bridge.style.opacity = '1'; bridge.__o = '1'; }
+      place(bridge, (x1 + x2) / 2, cy, bw, BH);
     };
-    const markFrom = (idx) => nav.querySelectorAll('.tb').forEach((x, i) => x.classList.toggle('ink-from', i === idx));
-    const markOn = (idx) => nav.querySelectorAll('.tb').forEach((x, i) => x.classList.toggle('on', i === idx));
-    const clearOn = () => nav.querySelectorAll('.tb').forEach(x => x.classList.remove('on'));
+    const markOn = (idx) => tbs.forEach((x, i) => x.classList.toggle('on', i === idx));
+    const clearOn = () => tbs.forEach(x => x.classList.remove('on'));
 
-    // 画一帧。hideIcons=true 时把被墨压住的图标隐去（落位后要清掉，否则白图标会跟着消失）
-    const render = (list, hideIcons) => {
-      const cy = list.length ? list[0].y : box().height / 2;
+    // 画一帧。active 时：墨团压住的那格图标显白（在墨里，而不是被黑块盖掉），
+    // 后一滴压住但前一滴没盖的格才隐去。落位后两边都放开，白图标由 .on 接管。
+    const render = (active) => {
+      const g = G();
+      const cy = g.length ? g[0].y : 0;
       const gap = Math.abs(L - T);
-      const cap = Math.max(1, lagCap());
+      const cap = Math.max(1, g.slot * LAG_K);
       const st = Math.min(1, gap / cap);
       place(blob, L, cy, SIZE, SIZE);
       if (gap > 6) {
         const ts = SIZE * (1 - 0.10 * st);
-        tail.style.opacity = '1';
+        if (tail.__o !== '1') { tail.style.opacity = '1'; tail.__o = '1'; }
         place(tail, T, cy, ts, ts);
         drawBridge(L, T, cy, st);
       } else {
-        tail.style.opacity = '0';
-        bridge.style.opacity = '0';
+        if (tail.__o !== '0') { tail.style.opacity = '0'; tail.__o = '0'; }
+        if (bridge.__o !== '0') { bridge.style.opacity = '0'; bridge.__o = '0'; }
       }
-      const bs = nav.querySelectorAll('.tb'), cov = SIZE * 0.5 + 12;
-      for (let i = 0; i < bs.length; i++) {
-        const cx = list[i] ? list[i].x : -1e6;
-        bs[i].classList.toggle('ink-hide', !!hideIcons && (Math.abs(cx - L) < cov || Math.abs(cx - T) < cov));
+      // 墨团（任一滴）盖到哪一格，就把那格的图标点亮成白色：图标始终在墨里看得见，不会被黑块糊掉。
+      // 两滴各压住一格时两格都亮（拖动时就该看到「两颗墨点各包一个图标」）。
+      let lits = [];
+      if (active) {
+        const cov = SIZE * 0.5 + 10, ds = [];
+        for (let i = 0; i < g.length; i++) {
+          ds.push(Math.min(Math.abs(g[i].x - L), Math.abs(g[i].x - T)));
+          if (ds[i] < cov) lits.push(i);
+        }
+        if (lits.length > 2) {
+          const lim = Math.min.apply(null, lits.map(i => ds[i])) + SIZE * 0.55;
+          lits = lits.filter(i => ds[i] < lim);
+        }
+      }
+      const lkey = lits.join(',');
+      if (lkey !== litKey) {
+        String(litKey).split(',').forEach(s => {
+          const i = parseInt(s, 10);
+          if (!isNaN(i) && tbs[i]) tbs[i].classList.remove('ink-from');
+        });
+        lits.forEach(i => tbs[i] && tbs[i].classList.add('ink-from'));
+        litKey = lkey;
       }
     };
 
@@ -2628,26 +2661,25 @@
 
     const settleNow = () => {
       if (fallback) { clearTimeout(fallback); fallback = 0; }
-      const c = centers()[cur];          // 落位前按当前布局重新取格子中心（滚动条、内容高度变化都能对齐）
-      if (c) targetX = c.x;
+      remeasure();                       // 落位前按当前布局重新取格子中心（切分区后高度变化也能对齐）
+      const g = G();
+      if (g[cur]) targetX = g[cur].x;
       L = T = targetX;
       Lv = Tv = 0;
-      render(centers(), false);
+      render(false);
     };
     const finish = () => {
-      markFrom(-1);
-      fromIdx = -1;
       nav.classList.remove('ink-run');
       markOn(cur);
     };
     const home = () => {
-      const c = centers()[cur];
+      remeasure();
+      const g = G();
+      const c = g[cur];
       if (!c) return;
       targetX = L = T = c.x;
       Lv = Tv = 0;
-      render(centers(), false);
-      markFrom(-1);
-      fromIdx = -1;
+      render(false);
       nav.classList.remove('ink-run');
       markOn(cur);
     };
@@ -2656,13 +2688,10 @@
       if (!lastT) lastT = now;
       const dt = Math.min(0.026, Math.max(0.001, (now - lastT) / 1000));
       lastT = now;
-      const cap = Math.max(1, lagCap());
+      const cap = Math.max(1, G().slot * LAG_K);
       const steps = Math.max(1, Math.ceil(dt / 0.004)), sd = dt / steps;
       for (let i = 0; i < steps; i++) physics(sd, cap);
-      const list = centers();
-      render(list, true);
-      // 墨团离开起点后，起点图标恢复常态
-      if (fromIdx >= 0 && Math.abs(L - fromX) > SIZE * 0.7) { markFrom(-1); fromIdx = -1; }
+      render(true);
       if (dragging || !isIdle()) { raf = requestAnimationFrame(loop); }
       else {
         raf = 0;
@@ -2676,18 +2705,14 @@
     };
 
     const goTo = (idx) => {
-      const list = centers();
-      if (!list[idx]) return;
+      const g = G();
+      if (!g[idx]) return;
       if (idx !== cur) {
-        const covered = Math.abs(L - list[cur].x) < SIZE * 0.7;
-        fromIdx = covered ? cur : -1;
-        fromX = list[cur].x;
-        markFrom(fromIdx);
         clearOn();                       // 墨落位后才点亮目标图标
         nav.classList.add('ink-run');
       }
       cur = idx;
-      targetX = list[idx].x;
+      targetX = g[idx].x;
       blob.style.opacity = '1';
       start();
       if (fallback) clearTimeout(fallback);
@@ -2700,7 +2725,7 @@
     };
 
     /* ===== 手指拖动：按住墨团左右来回跟手，松手吸到最近一格 ===== */
-    const pointerX = (ev) => ev.clientX - box().left;
+    const pointerX = (ev) => ev.clientX - G().left;
     nav.addEventListener('pointerdown', (ev) => {
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       dragging = true;
@@ -2708,14 +2733,15 @@
       attached = false;
       startPt = { x: ev.clientX, y: ev.clientY };
       blob.style.opacity = '1';
-      start();                             // 先不抢指针捕获：否则轻点图标的 click 会落到导航条上，切不了分区
+      clearOn();                         // 白图标交给墨团：否则原来那格的白图标留在白底上，看着像图标没了
+      start();                           // 先不抢指针捕获：否则轻点图标的 click 会落到导航条上，切不了分区
     });
     nav.addEventListener('pointermove', (ev) => {
       if (!dragging) return;
       if (!moved) {
         if (!startPt) return;
         const adx = Math.abs(ev.clientX - startPt.x), ady = Math.abs(ev.clientY - startPt.y);
-        if (adx <= DRAG_MIN || adx < ady) return;   // 横向为主才算拖墨，竖向留给滚页面
+        if (adx <= DRAG_MIN || adx < ady) return;   // 横向为主才算拖墨
         moved = true;
         attached = Math.abs(L - clampX(pointerX(ev))) < 6;
         try { nav.setPointerCapture(ev.pointerId); } catch (e) {}   // 确认是拖动才捕获，手指甩出导航条也继续跟
@@ -2735,11 +2761,11 @@
         swallowX = ev.clientX;
         swallowY = ev.clientY;
         const near = nearest(L);
-        targetX = centers()[near].x;
+        targetX = G()[near].x;
         if (onDrop) onDrop(near); else goTo(near);
       } else {
         const near = nearest(targetX);
-        targetX = centers()[near].x;
+        targetX = G()[near].x;
       }
       moved = false;
       start();
@@ -2752,21 +2778,24 @@
       if (i < 0) return;
       const a = booted && animate;       // 首屏恢复上次分区时直接落位，不做动画
       booted = true;
+      remeasure();                       // 分区内容变了，导航格位置要重新量
       if (a) { goTo(i); return; }
       if (dragging) { cur = i; return; }
-      if (raf) { cur = i; targetX = centers()[i].x; return; }   // 墨还在半路：改目标，别复位
+      if (raf) { cur = i; const g = G(); if (g[i]) targetX = g[i].x; return; }   // 墨还在半路：改目标，别复位
       cur = i;
       home();
     };
 
-    const c0 = centers()[cur];
-    if (c0) { targetX = L = T = c0.x; render(centers(), false); }
+    measure();
+    const c0 = geo[cur];
+    if (c0) { targetX = L = T = c0.x; render(false); }
     requestAnimationFrame(() => { if (!dragging && !raf) { settleNow(); finish(); } });
     window.addEventListener('resize', () => {
+      remeasure();
       if (dragging) return;
       if (!raf) { home(); return; }
-      const c = centers()[cur];          // 动画途中改了宽度：目标跟着新布局走
-      if (c) targetX = c.x;
+      const g = G();
+      if (g[cur]) targetX = g[cur].x;    // 动画途中改了宽度：目标跟着新布局走
     });
 
     return {
@@ -4338,7 +4367,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.24' };
+  const RB_VER = { version: '3.25' };
   (function renderVersion() {
     let appVer = '';
     try {
