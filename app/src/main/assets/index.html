@@ -160,19 +160,7 @@
   .q-hero { display: block; }
   .q-hero-btn { appearance: none; border: none; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; color: #fff; cursor: pointer; text-align: left; transition: transform .14s cubic-bezier(.2, .8, .3, 1); }
   .q-hero-btn:active { transform: scale(.97); }
-  .q-hero-btn.shot { width: 100%; flex-direction: row; align-items: center; gap: 12px; padding: 12px 15px;
-    color: var(--text); text-align: left; cursor: pointer;
-    background: linear-gradient(160deg, #ffffff 0%, #f7f8fc 100%);
-    border: 1px solid rgba(0, 122, 255, .12); border-radius: 16px;
-    box-shadow: 0 1px 2px rgba(0,0,0,.03), 0 8px 18px -14px rgba(0,122,255,.35);
-    transition: transform .14s cubic-bezier(.2, .8, .3, 1); }
-  .q-hero-btn.shot:active { transform: scale(.98); }
-  .q-hero-btn.shot .q-ico { width: 38px; height: 38px; border-radius: 12px; flex: none;
-    background: linear-gradient(135deg, #5ac8fa, #007aff); color: #fff; box-shadow: 0 8px 16px -10px rgba(0,122,255,.9); }
-  .q-hero-btn.shot .q-ico svg { width: 20px; height: 20px; }
-  .q-hero-btn.shot .q-txt { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
-  .q-hero-btn.shot .q-sub { color: var(--sub); opacity: 1; }
-  .q-hero-btn.shot .q-arrow { width: 18px; height: 18px; color: var(--sub2); flex: none; }
+  /* 截屏（原大横卡）已降为下方一行里的一格，见 .q-mini #tile-shot；大卡样式一并撤掉 */
   /* 移动爱家智能插座横卡 */
   .q-hero { display: flex; flex-direction: column; gap: 8px; }
   .q-hero-btn.plug { width: 100%; flex-direction: row; align-items: center; gap: 12px; padding: 12px 15px;
@@ -198,8 +186,9 @@
   .q-ico svg { width: 18px; height: 18px; }
   .q-name { font-size: 14.5px; font-weight: 700; letter-spacing: .01em; line-height: 1.2; }
   .q-sub { font-size: 10.5px; font-weight: 500; opacity: .82; line-height: 1.2; margin-top: -3px; }
-  .q-mini { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
-  .q-mini .q-item { appearance: none; border: 1px solid transparent; background: #f4f4f8; border-radius: 13px; padding: 9px 2px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; position: relative; transition: background .18s, transform .12s; }
+  /* 一行三格：用 flex 自动等分可见项，hidden 的入口不占位（用 grid repeat(5) 会留空列，右侧空一大片） */
+  .q-mini { display: flex; gap: 6px; margin-top: 8px; }
+  .q-mini .q-item { flex: 1 1 0; min-width: 0; appearance: none; border: 1px solid transparent; background: #f4f4f8; border-radius: 13px; padding: 9px 2px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; position: relative; transition: background .18s, transform .12s; }
   .q-mini .q-item:active { transform: scale(.95); }
   .q-mini .q-item.on { background: rgba(48, 176, 199, .12); border-color: rgba(48, 176, 199, .42); }
   .q-mini .q-item.on::after { content: ''; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 1.5px #fff; }
@@ -806,7 +795,6 @@
   html[data-theme="dark"] .tile:active,
   html[data-theme="dark"] .app:active,
   html[data-theme="dark"] .wk-row:active { background: #2c2c2e; }
-  html[data-theme="dark"] .q-hero-btn.shot { background: linear-gradient(160deg, #1e2126 0%, #171a1f 100%); border-color: rgba(10, 132, 255, .30); }
   html[data-theme="dark"] .q-hero-btn.plug { background: linear-gradient(160deg, #1b211d 0%, #161e19 100%); border-color: rgba(48, 209, 88, .30); }
   html[data-theme="dark"] .q-ico { background: rgba(255, 255, 255, .10); }
   /* 灰色填充块统一提亮（输入框、分段、圆钮、日历格等） */
@@ -1344,13 +1332,9 @@
           <span class="q-txt"><span class="q-name" id="plug-name">移动插座</span><span class="q-sub" id="plug-sub">正在读取状态…</span></span>
           <span class="q-switch" id="plug-switch"></span>
         </button>
-        <button class="q-hero-btn shot" data-action="screenshot">
-          <span class="q-ico"><svg class="i"><use href="#i-camera"/></svg></span>
-          <span class="q-txt"><span class="q-name">截屏</span><span class="q-sub">全屏查看与保存</span></span>
-          <svg class="i q-arrow"><use href="#i-chev-r"/></svg>
-        </button>
       </div>
       <div class="q-mini">
+        <button class="q-item" data-action="screenshot" id="tile-shot"><span class="glyph blue"><svg class="i"><use href="#i-camera"/></svg></span><span class="q-l">截屏</span></button>
         <button class="q-item" hidden data-action="taskmgr" id="tile-taskmgr"><span class="glyph orange"><svg class="i"><use href="#i-activity"/></svg></span><span class="q-l">任务管理器</span></button>
         <button class="q-item" hidden data-action="show_desktop" id="tile-desktop"><span class="glyph indigo"><svg class="i"><use href="#i-desktop"/></svg></span><span class="q-l">显示桌面</span></button>
         <button class="q-item" data-action="awake" id="tile-awake"><span class="glyph teal"><svg class="i"><use href="#i-sun"/></svg></span><span class="q-l">屏幕常亮</span></button>
@@ -2366,7 +2350,7 @@
     pill.addEventListener('click', () => {
       const k = pill.dataset.pill;
       if (k === 'shot') {
-        const b = document.querySelector('.q-hero-btn.shot');
+        const b = $('#tile-shot');
         if (b) b.click();
         return;
       }
@@ -4511,7 +4495,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.30' };
+  const RB_VER = { version: '3.31' };
   (function renderVersion() {
     let appVer = '';
     try {
