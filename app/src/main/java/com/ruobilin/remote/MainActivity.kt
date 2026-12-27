@@ -60,8 +60,10 @@ class MainActivity : Activity() {
         private const val DEFAULT_LAN = "http://192.168.1.3:8000"
         private const val DEFAULT_TAILSCALE = "http://100.106.93.122:8000"
         private const val PROBE_TIMEOUT_MS = 1500
-        /** 在线监控：每隔 MONITOR_INTERVAL_MS 探一次当前在用的地址，单次超时 MONITOR_TIMEOUT_MS（在后台时不探）。 */
-        private const val MONITOR_INTERVAL_MS = 1500L
+        /** 在线监控：每隔 MONITOR_INTERVAL_MS 探一次当前在用的地址，单次超时 MONITOR_TIMEOUT_MS（在后台时不探）。
+         *  v3.29 起 1.5s -> 3s：在线时探头只是确认「还连着」，没必要这么密（省电、少占网络）；
+         *  真断线时间可见延迟最多 3 秒，判离线仍要求连续 2 次不通，不影响误判。 */
+        private const val MONITOR_INTERVAL_MS = 3000L
         private const val MONITOR_TIMEOUT_MS = 800
         /** 发出关机指令后等待离线：轮询间隔与单次探测超时（秒级发现已关机）。 */
         private const val OFFLINE_POLL_MS = 800L

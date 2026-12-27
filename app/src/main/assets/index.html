@@ -935,6 +935,9 @@
   .f-parent svg { width: 14px; height: 14px; }
   .f-parent[disabled] { color: var(--sub2); opacity: .6; }
   .f-path { flex: 1; min-width: 0; font-size: 11px; color: var(--sub2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; font-variant-numeric: tabular-nums; }
+  .f-sort { flex: none; appearance: none; border: .5px solid rgba(120,120,128,.3); background: none;
+    border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600; color: var(--sub2); cursor: pointer; }
+  .f-sort:active { background: rgba(120,120,128,.1); }
   .f-list { padding: 4px 0 8px; }
   .f-item { display: flex; align-items: center; gap: 11px; padding: 10px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .f-item:active { background: rgba(120, 120, 128, .08); }
@@ -1343,6 +1346,7 @@
       <div class="f-bar" id="f-bar" hidden>
         <button class="f-parent" id="f-parent" type="button"><svg class="i"><use href="#i-chev-l"/></svg>上一级</button>
         <span class="f-path" id="f-path"></span>
+        <button class="f-sort" id="f-sort" type="button" aria-label="切换排序">按名称</button>
       </div>
       <div class="f-list" id="f-list"></div>
     </div>
@@ -2043,11 +2047,16 @@
     if (icon) icon.setAttribute('href', cls === 'playing' ? '#i-pause' : '#i-play');
   }
   // ===== 截屏：截图后直接全屏查看（可缩放 / 保存到手机 / 再截一张） =====
-  function shotUrl() { return api('/screenshot.jpg?t=' + Date.now() + (apiBase && RB_TOKEN ? '&k=' + RB_TOKEN : '')); }
+  // prev=true 拿的是服务端顺手压出来的 900px 预览图：全屏查看时流量只有原图四分之一左右，
+  // 「保存到相册」才回原图（saveScreenshot 里调 shotUrl() 不带参数），画质不受影响。
+  function shotUrl(prev) {
+    const n = prev ? 'screenshot-prev.jpg' : 'screenshot.jpg';
+    return api('/' + n + '?t=' + Date.now() + (apiBase && RB_TOKEN ? '&k=' + RB_TOKEN : ''));
+  }
   async function captureShot() {
     const j = await post('/api/screenshot');
     if (!j || !j.ok) throw new Error((j && j.error) || '');
-    return shotUrl();
+    return { full: shotUrl(), prev: shotUrl(true) };
   }
   let svScale = 1, svTx = 0, svTy = 0, svOpen = false;
   let svLastTap = 0, svPinch = null, svDrag = null;
@@ -2075,9 +2084,9 @@
   async function screenshot() {
     toast('正在截屏…');
     try {
-      const src = await captureShot();
+      const shot = await captureShot();
       toast('截屏完成');
-      openShotViewer(src);
+      openShotViewer(shot.prev);
     } catch (e) { toast('截屏失败' + (e && e.message ? '：' + e.message : '')); }
   }
   function svDist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
@@ -2197,8 +2206,8 @@
     btn.disabled = true;
     toast('正在截屏…');
     try {
-      const src = await captureShot();
-      svImg.src = src;
+      const shot = await captureShot();
+      svImg.src = shot.prev;
       svReset();
       toast('截屏完成');
     } catch (e) { toast('截屏失败' + (e && e.message ? '：' + e.message : '')); }
@@ -2884,6 +2893,8 @@
     try { localStorage.setItem('rb_tab', name); } catch (e) {}
     liveTab = name;
     liveChangeTab(name);
+    // 切分区立刻拉一次，别等下一轮（其他页间隔已经拉长到 8~10 秒）
+    if (typeof loadStatus === 'function') loadStatus();
     if (name === 'files') {
       // 首次进入「文件」页才去拉目录，之后保留上次位置
       let saved = '';
@@ -3708,7 +3719,15 @@
   });
   restoreCaches();
   loadStatus();
-  setInterval(() => { if (!document.hidden) loadStatus(); }, 3000);
+  // 状态轮询按分区自适应：控制页盯着媒体/音量/常亮这些实时状态，保持 3 秒；
+  // 统计/程序/文件/设备页内容变化慢，放宽到 8~10 秒。手机停在同一页时少醒十几次，
+  // 电脑那边也少跑几轮 PowerShell（每次 /api/status 都可能触发媒体采样）。
+  const STATUS_POLL = { control: 3000, stats: 8000, apps: 10000, files: 10000, device: 10000 };
+  function statusPollNext() {
+    if (!document.hidden) loadStatus();
+    setTimeout(statusPollNext, STATUS_POLL[currentTab] || 6000);
+  }
+  setTimeout(statusPollNext, STATUS_POLL[currentTab] || 6000);
   loadBoot();
   // 在线时定期刷新开机统计缓存，保证关机瞬间存下来的数据尽量新
   setInterval(() => { if (!document.hidden && pcUp) loadBoot(); }, 60000);
@@ -4102,8 +4121,39 @@
     }
     return h;
   }
+  // 文件排序：目录永远排在前面，其次按「名称」或「修改时间（新→旧）」。选择记在 localStorage。
+  let fSortBy = 'name';
+  try { fSortBy = localStorage.getItem('rb_f_sort') || 'name'; } catch (e) {}
+  function fApplySort() {
+    const by = fSortBy;
+    fItems.sort((a, b) => {
+      if (!!a.dir !== !!b.dir) return a.dir ? -1 : 1;
+      if (by === 'time') return (Number(b.mtime) || 0) - (Number(a.mtime) || 0);
+      const an = String(a.name).toLowerCase(), bn = String(b.name).toLowerCase();
+      return an < bn ? -1 : (an > bn ? 1 : 0);
+    });
+  }
+  function fSyncSortBtn() {
+    const b = $('#f-sort');
+    if (!b) return;
+    b.hidden = !fPath;
+    b.textContent = fSortBy === 'time' ? '按时间' : '按名称';
+  }
+  (function () {
+    const b = $('#f-sort');
+    if (!b) return;
+    b.addEventListener('click', () => {
+      fSortBy = fSortBy === 'time' ? 'name' : 'time';
+      try { localStorage.setItem('rb_f_sort', fSortBy); } catch (e) {}
+      fSyncSortBtn();
+      fRenderList(fItems);
+    });
+  })();
+
   function fRenderList(items) {
     fItems = items || [];
+    fApplySort();
+    fSyncSortBtn();
     const box = $('#f-list'), bar = $('#f-bar');
     if (bar) bar.hidden = !fPath;
     if (fPath) $('#f-path').textContent = fNicePath(fPath);
@@ -4428,7 +4478,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.28' };
+  const RB_VER = { version: '3.29' };
   (function renderVersion() {
     let appVer = '';
     try {
