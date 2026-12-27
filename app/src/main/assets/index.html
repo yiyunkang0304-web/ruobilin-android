@@ -2517,6 +2517,7 @@
     /* 状态：targetX 是前一滴想去的地方；L 贴手指，T 是后一滴 */
     let cur = 0, targetX = 0, L = 0, Lv = 0, T = 0, Tv = 0;
     let raf = 0, lastT = 0, fallback = 0, booted = false;
+    let lastTick = 0;                    // 上一次真的跑到帧的时间：用来发现 rAF 被挂起后「假活着」
     let dragging = false, attached = false, moved = false, startPt = null;
     let swallowAt = 0, swallowX = 0, swallowY = 0, onDrop = null;
     let tbs = [], geo = null;            // 图标节点与几何只量一次，拖动/动画期间不读布局
@@ -2687,6 +2688,8 @@
     };
 
     const loop = (now) => {
+      raf = 0;                           // 先清句柄：这一帧之后哪怕被浏览器丢掉，start() 也能重新调度
+      lastTick = now;
       if (!lastT) lastT = now;
       const dt = Math.min(0.026, Math.max(0.001, (now - lastT) / 1000));
       lastT = now;
@@ -2703,6 +2706,10 @@
       }
     };
     const start = () => {
+      // 安卓 WebView 在手势/合成器被打断时会丢掉帧回调，而 raf 句柄还留着 → 之后 start() 全被 if(!raf) 吃掉，
+      // 一帧都不会再来，表现就是「滑着滑着定住了、松手也不落位」。按「上次真的跑到帧」的时间判僵死，
+      // 超过 140ms 就丢掉旧句柄重开循环。
+      if (raf && performance.now() - lastTick > 140) { cancelAnimationFrame(raf); raf = 0; }
       if (!raf) { lastT = 0; raf = requestAnimationFrame(loop); }
     };
 
@@ -2738,7 +2745,11 @@
       startPt = { x: ev.clientX, y: ev.clientY };
       blob.style.opacity = '1';
       clearOn();                         // 白图标交给墨团：否则原来那格的白图标留在白底上，看着像图标没了
-      start();                           // 先不抢指针捕获：否则轻点图标的 click 会落到导航条上，切不了分区
+      // 按下就捕获：手指滑出胶囊（导航条只有 64px 高）也照样收得到 move。
+      // v3.24 之所以延后捕获，是因为那时切页靠 click、捕获会让 click 落到 nav 上；
+      // v3.26 起切页已在 pointerup 里自己做，捕获不再有副作用。
+      try { nav.setPointerCapture(ev.pointerId); } catch (e) {}
+      start();
     });
     nav.addEventListener('pointermove', (ev) => {
       if (!dragging) return;
@@ -2749,8 +2760,10 @@
         // 而 touch-action:none 又不让滚页面，手感就是「按着拖，什么也不发生」
         if (Math.max(adx, ady) <= DRAG_MIN) return;
         moved = true;
-        if (!attached) attached = Math.abs(L - clampX(pointerX(ev))) < 26;
-        try { nav.setPointerCapture(ev.pointerId); } catch (e) {}   // 确认是拖动才捕获，手指甩出导航条也继续跟
+        // 一开始拖就完全贴手：以前走弹簧追手指，快拖时有 v*C/K 的恒定滞后（手速 800px/s 能差 40px），
+        // 阈值又卡着不贴合，手感就是「滑了但没跟上」。拖尾那滴仍由弹簧跟，视觉上还是两颗墨点 + 一根丝。
+        attached = true;
+        try { nav.setPointerCapture(ev.pointerId); } catch (e) {}
       }
       targetX = clampX(pointerX(ev));
       if (ev.cancelable) ev.preventDefault();
@@ -2775,6 +2788,8 @@
       start();
     };
     nav.addEventListener('pointerup', endDrag);
+    // pointercancel：安卓底部上滑手势 / 系统抢走指针时会来这个。按松手处理（吸到最近格），
+    // 不再让它把墨团「定在原地」——配合按下即捕获 + 壳里的 systemGestureExclusionRects 一起减少它的发生。
     nav.addEventListener('pointercancel', endDrag);
 
     const sync = (name, animate) => {
@@ -4371,7 +4386,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.26' };
+  const RB_VER = { version: '3.27' };
   (function renderVersion() {
     let appVer = '';
     try {
