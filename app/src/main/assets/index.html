@@ -2518,6 +2518,7 @@
     let cur = 0, targetX = 0, L = 0, Lv = 0, T = 0, Tv = 0;
     let raf = 0, lastT = 0, fallback = 0, booted = false;
     let lastTick = 0;                    // 上一次真的跑到帧的时间：用来发现 rAF 被挂起后「假活着」
+    let lastMicro = 0, skipRender = 0;   // 拖动中由 pointermove 就地重画：节流 + 让紧随的 rAF 别重复算滤镜
     let dragging = false, attached = false, moved = false, startPt = null;
     let swallowAt = 0, swallowX = 0, swallowY = 0, onDrop = null;
     let tbs = [], geo = null;            // 图标节点与几何只量一次，拖动/动画期间不读布局
@@ -2659,6 +2660,35 @@
       }
     };
 
+    // 触摸事件驱动的即时同步：安卓 WebView 的合成器一暂停，rAF 就一帧都不来（墨团定住）；
+    // 但手指的 pointermove 是 UI 线程直接派发的，基本不会丢。所以拖动中每次 move 就地
+    // 把前一滴挪到手指位并重画一次，rAF 只负责帧间补间和尾滴——画面不再依赖「下一帧」。
+    const micro = () => {
+      if (!dragging || !attached) return;
+      const nL = targetX;
+      if (Math.abs(nL - L) < 0.35) return;      // 手指没怎么动就不重画，省掉一次滤镜重算
+      const t = performance.now();
+      const dt = lastMicro ? Math.min(0.05, Math.max(0.004, (t - lastMicro) / 1000)) : 0.016;
+      lastMicro = t;
+      const prev = L;
+      L = nL;
+      Lv = Math.max(-3200, Math.min(3200, (nL - prev) / dt));
+      // 尾滴按同一个 dt 追几步：只挪前一滴的话，中间那根丝会被拉成僵直的横线
+      const cap = Math.max(1, G().slot * LAG_K);
+      const d = L - T;
+      if (Math.abs(d) > cap) { T = L - (d > 0 ? cap : -cap); Tv = Lv * 0.6; }
+      else {
+        const N = 3, sd = dt / N;
+        for (let i = 0; i < N; i++) {
+          Tv += (TAIL_K * (L - T) - TAIL_C * Tv) * sd;
+          T += Tv * sd;
+        }
+        if ((L - T) * d < 0) { T = L; Tv = Lv; }
+      }
+      render(true);
+      skipRender = t + 6;                        // 这一下已经画过了，紧跟的 rAF 别再重算整层滤镜
+    };
+
     const isIdle = () => !dragging && Math.abs(targetX - L) < 0.35 && Math.abs(Lv) < 2
       && Math.abs(L - T) < 0.8 && Math.abs(Tv) < 2;
 
@@ -2696,7 +2726,7 @@
       const cap = Math.max(1, G().slot * LAG_K);
       const steps = Math.max(1, Math.ceil(dt / 0.004)), sd = dt / steps;
       for (let i = 0; i < steps; i++) physics(sd, cap);
-      render(true);
+      if (now >= skipRender) render(true);
       if (dragging || !isIdle()) { raf = requestAnimationFrame(loop); }
       else {
         raf = 0;
@@ -2767,6 +2797,7 @@
       }
       targetX = clampX(pointerX(ev));
       if (ev.cancelable) ev.preventDefault();
+      micro();                  // 立刻跟手，不等下一帧
       start();
     });
     const endDrag = (ev) => {
@@ -2783,9 +2814,20 @@
       const spot = (ev.clientX === undefined) ? L : ev.clientX - G().left;
       const near = moved ? nearest(L) : nearest(clampX(spot));
       targetX = G()[near].x;
+      // 别把快速拖动的惯性带进吸附动画：attached 时 Lv 能到 3200，留着会让墨团
+      // 冲过目标格再弹回来（松手那一下「黏、抖」的来源）。吸附应该是从静止被吸走。
+      Lv = 0; Tv = 0; lastMicro = 0;
       if (moved || near !== cur) { if (onDrop) onDrop(near); else goTo(near); }
       moved = false;
       start();
+      // 兜底：万一这一下的 rAF 又被挂起，900ms 后直接落位（别等 1.6s）
+      if (fallback) clearTimeout(fallback);
+      fallback = setTimeout(() => {
+        if (dragging) return;
+        raf = 0; lastT = 0;
+        settleNow();
+        finish();
+      }, 900);
     };
     nav.addEventListener('pointerup', endDrag);
     // pointercancel：安卓底部上滑手势 / 系统抢走指针时会来这个。按松手处理（吸到最近格），
@@ -4386,7 +4428,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.27' };
+  const RB_VER = { version: '3.28' };
   (function renderVersion() {
     let appVer = '';
     try {

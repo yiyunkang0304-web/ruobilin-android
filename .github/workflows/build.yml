@@ -58,27 +58,28 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v3.27.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/ruobilin-v3.28.apk
           ls -lh dist
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: ruobilin-debug-apk
-          path: dist/ruobilin-v3.27.apk
+          path: dist/ruobilin-v3.28.apk
           if-no-files-found: error
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.27
-          name: 若比邻 v3.27（安卓安装包）
+          tag_name: v3.28
+          name: 若比邻 v3.28（安卓安装包）
           body: |
             若比邻·远程控制 安卓 App（WebView 套壳，固定签名，可直接安装）
 
             - 默认自动探测地址：http://192.168.1.3:8000（局域网）→ http://100.106.93.122:8000（Tailscale）
             - 首次打开输入访问密码登录，登录一次后记住
             - 下拉刷新；截图支持全屏查看、缩放并保存到手机相册
+            - v3.28 跟手不再等「下一帧」：安卓 WebView 的合成器一暂停，帧回调就一帧都不来，墨团只能等下一帧才动。现在拖动中手指每动一次就当场重画（触摸事件走 UI 线程、基本不会丢），rAF 只负责帧间补间和拖尾那一滴，实测不跑任何一帧、墨团也已经贴住手指。松手不再把快速拖动的惯性带进吸附（以前会冲过目标格再弹回来，就是「黏一下」）；安卓侧把底部这条带排除出系统上滑手势区，横拖时不再被系统抢走指针
             - v3.27 修「滑着滑着停住」：动画循环的 rAF 句柄以前只在循环内部清零，Android WebView 一旦丢掉一帧回调，句柄就一直是旧的、之后再也排不进新帧，表现为拖着拖着定住、松手也不落位；现在进入循环先清句柄、并按「上次真的跑到帧」的时间判断僵死（>140ms 强制重开）。同时按下即捕获指针（手指滑出胶囊不丢事件），一开始拖就完全贴手（去掉弹簧的恒定滞后），跟手延迟降到 0
             - v3.26 拖动不再偶尔「划不动」：去掉「横向为主才算拖动」的判据（起手带斜向时以前会整段卡住），门槛降到 3px，按下即跟手；松手一律吸到最近一格并直接切页，不再依赖 WebView 派发 click。墨滴的腰回到草稿那版几何（细丝 13%/36%、间距 0~10px 平滑长出）并恢复 gooey 滤镜，两滴之间是圆润内凹的沙漏；被墨压住的图标点亮为白并加细描边
             - v3.25 拖动手感修两处：导航条不再让浏览器中途把横向手势收走（以前拖着重一点就变成滚页面、墨滴停在半路不动）；墨层去掉 gooey 滤镜，改纯图形叠形——每帧不再整层滤镜运算（拖动更跟手不掉帧），墨团上的图标也不会再被糊成一块黑，压住哪格哪格图标就变白
@@ -125,6 +126,6 @@ jobs:
             - v1.9 电脑关机后保留当前网页并把「电源控制」按钮切为绿色「开机」，点击即可远程唤醒
             - v1.9 设备页底部显示版本号，状态栏与页面风格统一
             - 米家开机卡配置码仅在设备页导入一次，凭据只存手机 App 私有目录
-            - 安装包：ruobilin-v3.27.apk（下载后点开安装，允许未知来源即可）
-          files: dist/ruobilin-v3.27.apk
+            - 安装包：ruobilin-v3.28.apk（下载后点开安装，允许未知来源即可）
+          files: dist/ruobilin-v3.28.apk
           make_latest: true
