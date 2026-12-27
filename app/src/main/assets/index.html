@@ -34,8 +34,8 @@
     --bg: #f2f2f7;
     --card: #ffffff;
     --text: #1c1c1e;
-    --sub: #8e8e93;
-    --sub2: #aeaeb2;
+    --sub: #6e6e73;
+    --sub2: #9a9aa2;
     --sep: rgba(60, 60, 67, .10);
     --blue: #007aff;
     --green: #34c759;
@@ -92,7 +92,21 @@
   .sec-title { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 9px; font-size: 13px; font-weight: 600; color: var(--sub); letter-spacing: .02em; }
   .sec-title .link { display: inline-flex; align-items: center; gap: 4px; color: var(--blue); font-size: 13px; font-weight: 600; cursor: pointer; user-select: none; }
   .sec-title .link:active { opacity: .55; }
-  .sec-right { display: inline-flex; align-items: center; gap: 10px; }
+  .sec-right { position: relative; display: inline-flex; align-items: center; gap: 10px; }
+  /* 文件页「新建 / 上传」收成一个加号，点开才是两项，标题行不再被两个蓝色文字撑满 */
+  .f-add { flex: none; width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%;
+    background: rgba(10, 132, 255, .12); color: var(--blue); cursor: pointer;
+    display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+  .f-add b { font-size: 15px; font-weight: 700; line-height: 1; }
+  .f-add:active { background: rgba(10, 132, 255, .22); }
+  .f-add-menu { position: absolute; right: -4px; top: 30px; z-index: 30; display: flex; flex-direction: column; gap: 1px;
+    padding: 5px; border-radius: 12px; background: var(--card);
+    box-shadow: 0 12px 28px -12px rgba(0, 0, 0, .38), 0 0 0 .5px rgba(0, 0, 0, .08); }
+  .f-add-menu[hidden] { display: none; }
+  .f-add-menu .link { padding: 8px 12px; border-radius: 8px; white-space: nowrap; }
+  .f-add-menu .link:active { background: rgba(120, 120, 128, .12); opacity: 1; }
+  html[data-theme="dark"] .f-add { background: rgba(10, 132, 255, .2); }
+  html[data-theme="dark"] .f-add-menu { box-shadow: 0 12px 28px -12px rgba(0, 0, 0, .9), 0 0 0 .5px rgba(255, 255, 255, .08); }
   .stale-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 500; color: #9b9ba2; background: rgba(142, 142, 147, .10); padding: 2px 7px 2px 6px; border-radius: 99px; white-space: nowrap; letter-spacing: .01em; }
   .stale-tag::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #b8b8bd; flex: none; }
   .count { font-size: 12px; font-weight: 500; color: var(--sub2); }
@@ -257,7 +271,12 @@
   .psw-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .psw-title { font-size: 12px; font-weight: 600; color: var(--sub); }
   .psw-sum { font-size: 11.5px; font-weight: 600; color: #a35c00; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .psw-chart { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; height: 88px; align-items: end; margin-top: 12px; }
+  .psw-chart { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; height: 88px; align-items: end; margin-top: 12px; }
+  .psw-chart::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--sep); pointer-events: none; }
+  .psw-chart.empty::before { background: transparent; }
+  .psw-chart.empty::after { content: '还没有通电记录'; position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 11.5px; font-weight: 500; color: var(--sub2); letter-spacing: .02em; }
+  html[data-theme="dark"] .psw-chart::before { background: rgba(255, 255, 255, .1); }
   .psw-col { height: 100%; display: flex; align-items: flex-end; }
   .psw-col i { display: block; width: 62%; margin: 0 auto; border-radius: 5px 5px 3px 3px; background: linear-gradient(180deg, #ffd28a, #ffae3d); min-height: 3px; }
   .psw-col.zero i { background: #eceef3; }
@@ -560,6 +579,10 @@
   .media-state.offline .ms-bars i { height: 30%; animation: none; }
   .av-card.off .m-ctl, .av-card.off .vol-info { opacity: .38; }
   .av-card.off .mbtn.primary { background: #c7c7cc; box-shadow: none; }
+  /* 空态（连着电脑但没在播放）：主播放键从主色降为待命灰，别抢走整页注意力 */
+  .av-card.idle .mbtn.primary { background: #ececf1; color: #a8a8b0; box-shadow: none; }
+  .av-card.idle .mbtn.primary:active { opacity: 1; }
+  .av-card.idle #m-cov { background: #f0f0f4; color: #9b9ba3; }
   .av-card.off .mbtn, .av-card.off .vbtn { cursor: default; }
   .av-card.off .mbtn:active, .av-card.off .vbtn:active { transform: none; background: #f2f2f7; }
   .ms-track { display: none; }
@@ -905,6 +928,8 @@
   html[data-theme="dark"] .media-state.playing .ms-badge { color: #5bd97a; }
   html[data-theme="dark"] .media-state.paused .ms-badge { color: #ffb340; }
   html[data-theme="dark"] .av-card.off .mbtn.primary { background: #48484a; }
+  html[data-theme="dark"] .av-card.idle .mbtn.primary { background: #2c2c2e; color: #8e8e93; }
+  html[data-theme="dark"] .av-card.idle #m-cov { background: #26262a; color: #8e8e93; }
   html[data-theme="dark"] .av-card.off .mbtn:active, html[data-theme="dark"] .av-card.off .vbtn:active { background: #2c2c2e; }
 
   /* 外观选择（设备页底部：跟随系统 / 浅色 / 深色） */
@@ -926,7 +951,9 @@
 
   /* 文件互传（浏览 / 上传 / 下载） */
   .file-card { padding: 0; overflow: hidden; }
-  .f-roots { display: flex; gap: 8px; overflow-x: auto; padding: 12px 12px 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .f-roots { display: flex; gap: 8px; overflow-x: auto; padding: 12px 12px 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent);
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); }
   .f-roots::-webkit-scrollbar { display: none; }
   .f-root { flex: none; appearance: none; border: none; border-radius: 10px; padding: 8px 13px; font-size: 12.5px; font-weight: 600; color: var(--sub); background: rgba(120, 120, 128, .10); cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .f-root.on { color: #fff; background: var(--blue); }
@@ -1324,10 +1351,10 @@
         </button>
       </div>
       <div class="q-mini">
-        <button class="q-item" data-action="taskmgr" id="tile-taskmgr"><span class="glyph orange"><svg class="i"><use href="#i-activity"/></svg></span><span class="q-l">任务管理器</span></button>
-        <button class="q-item" data-action="show_desktop" id="tile-desktop"><span class="glyph indigo"><svg class="i"><use href="#i-desktop"/></svg></span><span class="q-l">显示桌面</span></button>
+        <button class="q-item" hidden data-action="taskmgr" id="tile-taskmgr"><span class="glyph orange"><svg class="i"><use href="#i-activity"/></svg></span><span class="q-l">任务管理器</span></button>
+        <button class="q-item" hidden data-action="show_desktop" id="tile-desktop"><span class="glyph indigo"><svg class="i"><use href="#i-desktop"/></svg></span><span class="q-l">显示桌面</span></button>
         <button class="q-item" data-action="awake" id="tile-awake"><span class="glyph teal"><svg class="i"><use href="#i-sun"/></svg></span><span class="q-l">屏幕常亮</span></button>
-        <button class="q-item" data-action="screen_off" id="tile-screen"><span class="glyph gray"><svg class="i"><use href="#i-monitor-off"/></svg></span><span class="q-l">关闭屏幕</span></button>
+        <button class="q-item" hidden data-action="screen_off" id="tile-screen"><span class="glyph gray"><svg class="i"><use href="#i-monitor-off"/></svg></span><span class="q-l">关闭屏幕</span></button>
         <button class="q-item" data-action="logout" id="tile-logout"><span class="glyph red"><svg class="i"><use href="#i-logout"/></svg></span><span class="q-l">退出登录</span></button>
       </div>
     </div>
@@ -1337,8 +1364,11 @@
     <div class="sec-title">
       <span>文件互传</span>
       <span class="sec-right">
-        <span class="link" id="f-mkdir">＋ 新建文件夹</span>
-        <span class="link" id="f-up"><svg class="i" style="width:14px;height:14px"><use href="#i-folder"/></svg>上传到这里</span>
+        <button class="f-add" id="f-add" type="button" aria-label="新建或上传"><b>＋</b></button>
+        <span class="f-add-menu" id="f-add-menu" hidden>
+          <span class="link" id="f-mkdir"><b>＋</b> 新建文件夹</span>
+          <span class="link" id="f-up"><svg class="i" style="width:14px;height:14px"><use href="#i-folder"/></svg>上传到这里</span>
+        </span>
       </span>
     </div>
     <div class="card file-card">
@@ -2014,6 +2044,8 @@
     const t = (m && m.title ? String(m.title) : '').trim();
     const a = (m && m.artist ? String(m.artist) : '').trim();
     const live = (cls === 'playing' || cls === 'paused');
+    const avCardEl = document.querySelector('.av-card');
+    if (avCardEl) avCardEl.classList.toggle('idle', !live);
     const tt = $('#ms-track'), art = $('#ms-artist'), sub = $('#m-sub');
     const cov = $('#m-cov'), covT = $('#m-cov-t'), covImg = $('#m-cov-img');
     function covLetter(ch) {
@@ -3559,6 +3591,7 @@
         '<i style="height:' + pct + '%"></i></div>';
     }).join('');
     $('#plugstat-bars').innerHTML = bars;
+    $('#plugstat-bars').classList.toggle('empty', !rows.some(r => Number(r.rec.sec || 0) > 0));
     $('#plugstat-axis').innerHTML = rows.map(r =>
       '<span' + (r.today ? ' class="on"' : '') + '>' +
       (r.today ? '今日' : (r.dt.getMonth() + 1) + '/' + r.dt.getDate()) + '</span>').join('');
@@ -4478,7 +4511,7 @@
   window.__rbAct = triggerShortcut;
 
   // ===== 设备页最底部：版本号（App 内优先读安卓壳真实版本，浏览器回退到发布版本）=====
-  const RB_VER = { version: '3.29' };
+  const RB_VER = { version: '3.30' };
   (function renderVersion() {
     let appVer = '';
     try {
@@ -4488,6 +4521,19 @@
     } catch (e) {}
     const ver = (appVer || RB_VER.version).replace(/^v/i, '') || RB_VER.version;
     $('#ver-text').textContent = 'v' + ver;
+  })();
+  // 文件页顶部「＋」：一个按钮开两项（新建文件夹 / 上传），点空白处收起
+  (function () {
+    const btn = $('#f-add'), menu = $('#f-add-menu');
+    if (!btn || !menu) return;
+    btn.addEventListener('click', (ev) => { ev.stopPropagation(); menu.hidden = !menu.hidden; });
+    document.addEventListener('click', (ev) => {
+      if (!menu.hidden && !menu.contains(ev.target) && ev.target !== btn && !btn.contains(ev.target)) menu.hidden = true;
+    });
+    ['#f-mkdir', '#f-up'].forEach(sel => {
+      const el = $(sel);
+      if (el) el.addEventListener('click', () => { menu.hidden = true; });
+    });
   })();
   // 点底部版本号：App 内手动检查更新（新版会自动下载并弹窗提示安装）
   (function () {
