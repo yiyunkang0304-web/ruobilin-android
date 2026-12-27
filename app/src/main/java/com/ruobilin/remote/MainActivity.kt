@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -165,7 +166,7 @@ class MainActivity : Activity() {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "NewApi")
     private fun buildUi() {
         val root = FrameLayout(this).apply { setBackgroundColor(bgColor) }
 
@@ -190,6 +191,11 @@ class MainActivity : Activity() {
             setAcceptThirdPartyCookies(webView, true)
         }
         webView.addJavascriptInterface(WebBridge(), "AndroidBridge")
+        // 底部导航条（悬浮胶囊，底边离屏底只有约 12px）正好压在系统上滑手势区里。
+        // 横着来回拖那团墨的时候，系统会判定成上滑/返回手势、把指针抢走并发 pointercancel，
+        // 手感就是「拖到一半忽然停住」。把底部这一条带排除出系统手势范围，这段滑动交给页面自己处理。
+        // 视图高度要等布局完成才知道，所以延后到 post；旋转不重建 Activity，onResume 里再补一次。
+        webView.post { applyGestureExclusion() }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
@@ -302,6 +308,19 @@ class MainActivity : Activity() {
             Thread.sleep(ms)
         } catch (e: InterruptedException) {
         }
+    }
+
+    /**
+     * 让系统手势避开底部导航条：这条带里横拖不该被当成上滑/返回。
+     * 只有 Android 10+ 有 systemGestureExclusionRects；系统上限 200dp，这里取 96dp。
+     */
+    private fun applyGestureExclusion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val w = webView.width
+        val hgt = webView.height
+        if (w <= 0 || hgt <= 0) return
+        val band = (96 * resources.displayMetrics.density).toInt().coerceAtMost(hgt)
+        webView.systemGestureExclusionRects = listOf(Rect(0, hgt - band, w, hgt))
     }
 
     private fun showWeb() {
@@ -893,6 +912,8 @@ class MainActivity : Activity() {
         super.onResume()
         foreground = true
         webView.onResume()
+        // 旋转/分屏不重建 Activity，视图尺寸变了要重设手势排除带
+        webView.post { applyGestureExclusion() }
         // 从「允许安装未知应用」授权页返回后，继续安装已下载的新版本
         UpdateManager.retryPending(this)
     }
